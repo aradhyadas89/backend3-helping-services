@@ -1,0 +1,38 @@
+import { Router } from 'express';
+import healthRouter from './health.route';
+import authRouter from './auth.route';
+import partnerRouter from './partner.route';
+import orderRouter from './order.route';
+import shiftRouter from './shift.route';
+import walletRouter from './wallet.route';
+import performanceRouter from './performance.route';
+import issueRouter from './issue.route';
+
+const apiRouter = Router();
+
+// 1. Health & Probes
+apiRouter.use('/health', healthRouter);
+
+// 2. Partner Authentication & Identity Lifecycle
+apiRouter.use('/auth', authRouter);
+
+// 3. Partner Duty & Live Availability
+apiRouter.use('/partner', partnerRouter);
+
+// 4. Partner Order Dispatch, Acceptance & Dual-Phase Handshakes
+apiRouter.use('/partner/orders', orderRouter);
+
+// 5. Shift & Duty Roster Management
+apiRouter.use('/partner/shift', shiftRouter);
+
+// 6. Virtual Wallet, Cash Hold & Ledger Settlement
+apiRouter.use('/partner/wallet', walletRouter);
+
+// 7. Partner Performance, Rating & Tier Progression
+apiRouter.use('/partner/performance', performanceRouter);
+
+// 8. Issues & Emergency SOS Trigger
+apiRouter.use('/partner/issues', issueRouter);
+apiRouter.use('/partner', issueRouter);
+
+export default apiRouter;

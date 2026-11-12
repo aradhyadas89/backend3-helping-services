@@ -34,6 +34,14 @@ export interface IPartnerIssue extends Document {
   updatedAt: Date;
 }
 
+const PointSchema = new Schema(
+  {
+    type: { type: String, enum: ['Point'], required: true },
+    coordinates: { type: [Number], required: true },
+  },
+  { _id: false }
+);
+
 export const PartnerIssueSchema = new Schema<IPartnerIssue>(
   {
     issueId: {
@@ -74,12 +82,8 @@ export const PartnerIssueSchema = new Schema<IPartnerIssue>(
       required: true,
     },
     location: {
-      type: {
-        type: String,
-        enum: ['Point'],
-        default: 'Point',
-      },
-      coordinates: [Number],
+      type: PointSchema,
+      required: false,
     },
     latitude: Number,
     longitude: Number,

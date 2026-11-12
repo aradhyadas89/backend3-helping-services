@@ -41,6 +41,14 @@ const ShiftBreakSchema = new Schema<IShiftBreak>(
   { _id: false }
 );
 
+const PointSchema = new Schema(
+  {
+    type: { type: String, enum: ['Point'], required: true },
+    coordinates: { type: [Number], required: true },
+  },
+  { _id: false }
+);
+
 export const PartnerShiftSchema = new Schema<IPartnerShift>(
   {
     shiftId: {
@@ -81,20 +89,12 @@ export const PartnerShiftSchema = new Schema<IPartnerShift>(
       default: 0,
     },
     startLocation: {
-      type: {
-        type: String,
-        enum: ['Point'],
-        default: 'Point',
-      },
-      coordinates: [Number],
+      type: PointSchema,
+      required: false,
     },
     endLocation: {
-      type: {
-        type: String,
-        enum: ['Point'],
-        default: 'Point',
-      },
-      coordinates: [Number],
+      type: PointSchema,
+      required: false,
     },
     breaks: {
       type: [ShiftBreakSchema],

@@ -43,6 +43,21 @@ export interface IPartner extends Document {
   updatedAt: Date;
 }
 
+const PointSchema = new Schema(
+  {
+    type: {
+      type: String,
+      enum: ['Point'],
+      required: true,
+    },
+    coordinates: {
+      type: [Number],
+      required: true,
+    },
+  },
+  { _id: false }
+);
+
 export const PartnerSchema = new Schema<IPartner>(
   {
     partnerId: {
@@ -85,14 +100,8 @@ export const PartnerSchema = new Schema<IPartner>(
       default: 'bronze',
     },
     currentLocation: {
-      type: {
-        type: String,
-        enum: ['Point'],
-        default: 'Point',
-      },
-      coordinates: {
-        type: [Number], // [longitude, latitude]
-      },
+      type: PointSchema,
+      required: false,
     },
     latitude: Number,
     longitude: Number,
@@ -163,7 +172,7 @@ export const PartnerSchema = new Schema<IPartner>(
   }
 );
 
-PartnerSchema.index({ currentLocation: '2dsphere' });
+PartnerSchema.index({ currentLocation: '2dsphere' }, { sparse: true });
 PartnerSchema.index({ isOnline: 1, isBlocked: 1 });
 
 export const getPartnerModel = (): Model<IPartner> => {
