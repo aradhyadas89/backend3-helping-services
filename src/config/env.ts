@@ -1,0 +1,63 @@
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Load .env file
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+
+function parseCorsOrigins(raw: string | undefined): string[] {
+  if (!raw) return ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:8000', 'http://localhost:8001', 'http://localhost:8002'];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    return raw.split(',').map((origin) => origin.trim()).filter(Boolean);
+  }
+  return ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:8000', 'http://localhost:8001', 'http://localhost:8002'];
+}
+
+export const env = {
+  PROJECT_NAME: process.env.PROJECT_NAME || 'Helping Services Partner Sub-Backend',
+  VERSION: process.env.VERSION || '1.0.0',
+  API_V1_STR: process.env.API_V1_STR || '/api/v1',
+  ENVIRONMENT: process.env.ENVIRONMENT || process.env.NODE_ENV || 'development',
+  DEBUG: process.env.DEBUG === 'true' || process.env.NODE_ENV === 'development',
+
+  HOST: process.env.HOST || '0.0.0.0',
+  PORT: parseInt(process.env.PORT || '8002', 10),
+  CORS_ORIGINS: parseCorsOrigins(process.env.BACKEND_CORS_ORIGINS),
+
+  // Security Credentials
+  JWT_SECRET: process.env.JWT_SECRET || 'helping-services-partner-jwt-super-secret-key-2026',
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
+  OTP_EXPIRES_IN_MINUTES: parseInt(process.env.OTP_EXPIRES_IN_MINUTES || '10', 10),
+  PARTNER_PORTAL_SECRET: process.env.PARTNER_PORTAL_SECRET || 'helping-services-partner-portal-secret-2026',
+  ADMIN_SUB_BACKEND_SECRET: process.env.ADMIN_SUB_BACKEND_SECRET || 'helping-services-admin-sub-backend-secret-2026',
+
+  // Interconnect Services
+  MAIN_BACKEND_URL: process.env.MAIN_BACKEND_URL || 'http://localhost:8000',
+  TELEMETRY_SUB_BACKEND_URL: process.env.TELEMETRY_SUB_BACKEND_URL || 'http://localhost:8001',
+
+  // Database URLs
+  MONGODB_URL: process.env.MONGODB_URL || 'mongodb://localhost:27017/helping_services_analytics',
+  MONGODB_DB_NAME: process.env.MONGODB_DB_NAME || 'helping_services_analytics',
+  MONGODB_ANALYTICS_URL: process.env.MONGODB_ANALYTICS_URL || process.env.MONGODB_URL || '',
+  MONGODB_ANALYTICS_DB_NAME: process.env.MONGODB_ANALYTICS_DB_NAME || 'helping_services_analytics',
+  MONGODB_CORE_URL: process.env.MONGODB_CORE_URL || '',
+  MONGODB_CORE_DB_NAME: process.env.MONGODB_CORE_DB_NAME || 'helping_services_core',
+  MONGODB_CATALOG_URL: process.env.MONGODB_CATALOG_URL || '',
+  MONGODB_CATALOG_DB_NAME: process.env.MONGODB_CATALOG_DB_NAME || 'helping_services_catalog',
+  MONGODB_MAX_POOL_SIZE: parseInt(process.env.MONGODB_MAX_POOL_SIZE || '50', 10),
+  MONGODB_MIN_POOL_SIZE: parseInt(process.env.MONGODB_MIN_POOL_SIZE || '10', 10),
+
+  // Redis / Distributed Cache & Mutex
+  REDIS_URL: process.env.REDIS_URL || '',
+  UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL || '',
+  UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN || '',
+
+  // Partner Fleet Rules
+  ORDER_ACCEPT_TIMEOUT_SECONDS: parseInt(process.env.ORDER_ACCEPT_TIMEOUT_SECONDS || '45', 10),
+  OFFLINE_CASH_HOLD_MAX_INR: parseFloat(process.env.OFFLINE_CASH_HOLD_MAX_INR || '500.0'),
+  ONLINE_TO_OFFLINE_RATIO_TARGET: parseInt(process.env.ONLINE_TO_OFFLINE_RATIO_TARGET || '5', 10),
+  MERCY_EXTENSION_MINUTES: parseInt(process.env.MERCY_EXTENSION_MINUTES || '5', 10),
+  SOS_ALERT_NOTIFICATION_EMAIL: process.env.SOS_ALERT_NOTIFICATION_EMAIL || 'helpingservicesteam@gmail.com',
+};
