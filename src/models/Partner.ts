@@ -1,5 +1,5 @@
 import { Document, Schema, Model } from 'mongoose';
-import { getAnalyticsDb } from '../config/database';
+import { getPartnerDb } from '../config/database';
 import { TransportMode, PartnerTier } from '../types';
 
 export interface IPartner extends Document {
@@ -274,6 +274,6 @@ PartnerSchema.index({ isOnline: 1, isBlocked: 1 });
 PartnerSchema.index({ approvalStatus: 1, kycStatus: 1 });
 
 export const getPartnerModel = (): Model<IPartner> => {
-  const db = getAnalyticsDb();
+  const db = getPartnerDb();
   return db.models.Partner || db.model<IPartner>('Partner', PartnerSchema);
 };

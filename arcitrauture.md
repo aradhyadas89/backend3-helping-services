@@ -30,20 +30,19 @@ flowchart TD
         EmailService["Nodemailer / SMTP Service<br/>(OTPs, Welcome & Payout Emails)"]
     end
 
-    subgraph DataTier["Storage & Cache Tier"]
+    subgraph DataTier["2 Interconnected Databases Tier"]
         RedisCluster["Upstash Redis / Distributed Mutex<br/>• Atomic Lock: lock:order:ORD-xxx<br/>• Token Blacklist & Rate Limiting"]
-        CoreDB[("helping_services_core<br/>• Verified Users & Identity")]
-        CatalogDB[("helping_services_catalog<br/>• Products & Pickup Hubs")]
-        AnalyticsDB[("helping_services_analytics<br/>• Orders, Partners, Wallets<br/>• Shifts, Issues, Telemetry")]
+        CoreDB[("Database 1: Core Platform DB<br/>helping_services_core<br/>• Master Users & Student Identities<br/>• Commercial Product Catalog & Pickup Hubs")]
+        PartnerDB[("Database 2: Partner Fleet DB<br/>helping_services_partner<br/>• Partners, KYC, 6-digit Pxxxxx IDs<br/>• Wallets, Escrow Ledger & Payouts<br/>• Orders, Dual-Phase OTP Handshakes<br/>• Shifts, Telemetry & Issues")]
+        CoreDB <-->|"Interconnected Bridge (Cross-DB Joins)"| PartnerDB
     end
 
     PartnerPortal -->|REST & WSS| Gateway
     AdminHub -->|REST API| Gateway
     Gateway --> PartnerBackend
     PartnerBackend <-->|Distributed Mutex & Cache| RedisCluster
-    PartnerBackend <--> AnalyticsDB
-    PartnerBackend <--> CoreDB
-    PartnerBackend <--> CatalogDB
+    PartnerBackend <-->|Connection Pool 1: getCoreDb()| CoreDB
+    PartnerBackend <-->|Connection Pool 2: getPartnerDb()| PartnerDB
     PartnerBackend -->|Upload Documents| GoogleDrive
     PartnerBackend -->|Sync Rows| GoogleSheets
     PartnerBackend -->|Dispatch Emails| EmailService
@@ -53,38 +52,45 @@ flowchart TD
 
 ---
 
-## 2. Multi-Database Architecture & Namespace Segregation
+## 2. 2 Interconnected Databases Architecture & Namespace Segregation
 
-The Partner Sub-Backend connects to the 3-database cluster using Mongoose connection pools with strict logical namespace boundaries:
+The Partner Sub-Backend connects to a high-throughput **dual-database topology** using separate, dedicated Mongoose connection pools managed in `src/config/database.ts`:
 
 ```
 +----------------------------------------------------------------------------------------------------+
-| 1. CORE / IDENTITY DATABASE (helping_services_core)                                               |
+| DATABASE 1: CORE PLATFORM DATABASE (helping_services_core)                                         |
 +----------------------------------------------------------------------------------------------------+
-| Responsibility: Master identity references, cross-tier user verifications, academic student records. |
-| Collections accessed: `User`                                                                       |
+| Accessor: getCoreDb()                                                                              |
+| Primary Responsibility: Master identity, customer profiles, catalog inventory & campus pickup hubs |
+| Collections:                                                                                       |
+|   - `User`: Customer profiles, phone numbers, verified student status, delivery hostel addresses.   |
+|   - `Product`: Commercial catalog, prices in ₹, stock counts, and campus pickup kiosk locations.   |
 +----------------------------------------------------------------------------------------------------+
-
+                                                ^
+                                                |  Interconnected via CrossDatabaseBridgeService
+                                                v
 +----------------------------------------------------------------------------------------------------+
-| 2. PRODUCT CATALOG DATABASE (helping_services_catalog)                                             |
+| DATABASE 2: PARTNER FLEET & OPERATIONS DATABASE (helping_services_partner)                          |
 +----------------------------------------------------------------------------------------------------+
-| Responsibility: Commercial product inventory, warehouse pickup hubs, SKU mappings.                 |
-| Collections accessed: `Product`                                                                    |
-+----------------------------------------------------------------------------------------------------+
-
-+----------------------------------------------------------------------------------------------------+
-| 3. ANALYTICS & FLEET OPERATIONS DATABASE (helping_services_analytics)                              |
-+----------------------------------------------------------------------------------------------------+
-| Responsibility: High-throughput orders, partner operational profiles, wallets, shifts, telemetry.  |
-| Collections owned & managed:                                                                       |
-|   - `Order`: Active orders, status state machines, OTP hashes, trip timers, assigned partners.     |
+| Accessor: getPartnerDb()                                                                           |
+| Primary Responsibility: Fleet management, trip lifecycles, virtual earnings escrow & telemetry      |
+| Collections:                                                                                       |
 |   - `Partner`: Driver KYC, Aadhaar/PAN, photos, 6-digit Pxxxxx ID, password hash, 2dsphere GPS.   |
-|   - `PartnerWallet`: Virtual balance, online vs offline earnings, pending withdrawal, ledger.      |
+|   - `Order`: Active trips, OTP handshakes, timer, assigned partners, status transitions.          |
+|   - `PartnerWallet`: Virtual balance, online vs offline earnings, pending withdrawal escrow.      |
 |   - `PartnerShift`: Duty shift clock-in/out records, break intervals, online hours logged.         |
 |   - `PartnerIssue`: In-transit delivery incident tickets and emergency SOS distress alerts.       |
 |   - `PartnerTelemetry`: App open events, battery %, charging state, offline/online open flags.     |
 +----------------------------------------------------------------------------------------------------+
 ```
+
+### 2.1 Cross-Database Bridge & Hydration Pattern
+To preserve high write throughput on driver telemetry without locks on customer catalogs, entities reside in their respective database and are interconnected through the `CrossDatabaseBridgeService`:
+1. **Order Referential Integrity**: Each `Order` in Database 2 stores `userId` (referencing `User` in Database 1) and `items[].productId` (referencing `Product` in Database 1).
+2. **Hydration Pipeline (`crossDatabaseBridge.getOrderWithCoreDetails`)**:
+   - Queries `Order` in Database 2.
+   - Executes concurrent non-blocking queries against Database 1 to hydrate the customer profile and real-time pickup hub coordinates for assigned items.
+   - Merges them into an unified `IEnrichedTripOrder` response for dispatch and fulfillment navigation.
 
 ---
 

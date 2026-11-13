@@ -37,15 +37,24 @@ export const env = {
   MAIN_BACKEND_URL: process.env.MAIN_BACKEND_URL || 'http://localhost:8000',
   TELEMETRY_SUB_BACKEND_URL: process.env.TELEMETRY_SUB_BACKEND_URL || 'http://localhost:8001',
 
-  // Database URLs
-  MONGODB_URL: process.env.MONGODB_URL || 'mongodb://localhost:27017/helping_services_analytics',
-  MONGODB_DB_NAME: process.env.MONGODB_DB_NAME || 'helping_services_analytics',
-  MONGODB_ANALYTICS_URL: process.env.MONGODB_ANALYTICS_URL || process.env.MONGODB_URL || '',
-  MONGODB_ANALYTICS_DB_NAME: process.env.MONGODB_ANALYTICS_DB_NAME || 'helping_services_analytics',
-  MONGODB_CORE_URL: process.env.MONGODB_CORE_URL || '',
+  // 2 Interconnected Databases Configuration
+  MONGODB_URL: process.env.MONGODB_URL || 'mongodb://localhost:27017/helping_services_partner',
+  MONGODB_DB_NAME: process.env.MONGODB_DB_NAME || 'helping_services_partner',
+
+  // Database 1: Core Platform DB (Users, Master Identity, Products, Catalog, Pickup Hubs)
+  MONGODB_CORE_URL: process.env.MONGODB_CORE_URL || process.env.MONGODB_CATALOG_URL || '',
   MONGODB_CORE_DB_NAME: process.env.MONGODB_CORE_DB_NAME || 'helping_services_core',
-  MONGODB_CATALOG_URL: process.env.MONGODB_CATALOG_URL || '',
-  MONGODB_CATALOG_DB_NAME: process.env.MONGODB_CATALOG_DB_NAME || 'helping_services_catalog',
+
+  // Database 2: Partner Fleet & Operations DB (Partners, Wallets, Orders, Shifts, Telemetry, Issues)
+  MONGODB_PARTNER_URL: process.env.MONGODB_PARTNER_URL || process.env.MONGODB_ANALYTICS_URL || process.env.MONGODB_URL || '',
+  MONGODB_PARTNER_DB_NAME: process.env.MONGODB_PARTNER_DB_NAME || process.env.MONGODB_ANALYTICS_DB_NAME || 'helping_services_partner',
+
+  // Backward compatibility aliases
+  MONGODB_ANALYTICS_URL: process.env.MONGODB_PARTNER_URL || process.env.MONGODB_ANALYTICS_URL || process.env.MONGODB_URL || '',
+  MONGODB_ANALYTICS_DB_NAME: process.env.MONGODB_PARTNER_DB_NAME || process.env.MONGODB_ANALYTICS_DB_NAME || 'helping_services_partner',
+  MONGODB_CATALOG_URL: process.env.MONGODB_CORE_URL || process.env.MONGODB_CATALOG_URL || '',
+  MONGODB_CATALOG_DB_NAME: process.env.MONGODB_CORE_DB_NAME || 'helping_services_core',
+
   MONGODB_MAX_POOL_SIZE: parseInt(process.env.MONGODB_MAX_POOL_SIZE || '50', 10),
   MONGODB_MIN_POOL_SIZE: parseInt(process.env.MONGODB_MIN_POOL_SIZE || '10', 10),
 

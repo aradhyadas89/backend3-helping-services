@@ -1,13 +1,13 @@
 import { Router, Request, Response } from 'express';
-import mongoose from 'mongoose';
 import { env } from '../config/env';
+import { getDatabaseHealth } from '../config/database';
 import { partnerWsDispatcher } from '../websocket/partner-ws.dispatcher';
 import { sendSuccess } from '../utils/response.utils';
 
 const router = Router();
 
 router.get('/', (_req: Request, res: Response) => {
-  const mongoStatus = mongoose.connection.readyState === 1 ? 'connected' : 'disconnected';
+  const dbHealth = getDatabaseHealth();
 
   const healthData = {
     service: 'Helping Services Partner Sub-Backend',
@@ -15,10 +15,10 @@ router.get('/', (_req: Request, res: Response) => {
     status: 'healthy',
     timestamp: new Date().toISOString(),
     uptimeSeconds: Math.floor(process.uptime()),
-    database: {
-      mongo: mongoStatus,
-      host: mongoose.connection.host || 'local',
-      name: mongoose.connection.name || 'helping_services_analytics',
+    databases: {
+      interconnected: dbHealth.isInterconnected,
+      database1_core: dbHealth.database1_core,
+      database2_partner: dbHealth.database2_partner,
     },
     websockets: {
       activePartnerConnections: partnerWsDispatcher.getConnectedPartnerCount(),
@@ -26,8 +26,7 @@ router.get('/', (_req: Request, res: Response) => {
     memory: process.memoryUsage(),
   };
 
-  return sendSuccess(res, healthData, 'Partner Sub-Backend is healthy and operational');
+  return sendSuccess(res, healthData, 'Partner Sub-Backend is healthy and operational with 2 interconnected databases');
 });
 
 export default router;
-

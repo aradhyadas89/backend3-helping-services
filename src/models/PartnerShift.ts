@@ -1,5 +1,5 @@
 import { Document, Schema, Model } from "mongoose";
-import { getAnalyticsDb } from "../config/database";
+import { getPartnerDb } from "../config/database";
 import { ShiftStatus } from "../types";
 
 export interface IShiftBreak {
@@ -117,7 +117,7 @@ export const PartnerShiftSchema = new Schema<IPartnerShift>(
 PartnerShiftSchema.index({ partnerId: 1, createdAt: -1 });
 
 export const getPartnerShiftModel = (): Model<IPartnerShift> => {
-  const db = getAnalyticsDb();
+  const db = getPartnerDb();
   return (
     db.models.PartnerShift ||
     db.model<IPartnerShift>("PartnerShift", PartnerShiftSchema)

@@ -1,21 +1,21 @@
-import { Document, Schema, Model } from 'mongoose';
-import { getAnalyticsDb } from '../config/database';
+import { Document, Schema, Model } from "mongoose";
+import { getPartnerDb } from "../config/database";
 
 export interface IWalletTransaction {
   transactionId: string;
   orderId?: string;
   amount: number; // in ₹
-  type: 'credit' | 'debit';
+  type: "credit" | "debit";
   category:
-    | 'delivery_fee_online'
-    | 'delivery_fee_offline'
-    | 'delivery_fee'
-    | 'bonus'
-    | 'penalty_deduction'
-    | 'cash_settlement'
-    | 'payout_withdrawal'
-    | 'payout_refund';
-  status: 'pending' | 'completed' | 'rejected';
+    | "delivery_fee_online"
+    | "delivery_fee_offline"
+    | "delivery_fee"
+    | "bonus"
+    | "penalty_deduction"
+    | "cash_settlement"
+    | "payout_withdrawal"
+    | "payout_refund";
+  status: "pending" | "completed" | "rejected";
   description: string;
   rejectionReason?: string;
   createdAt: Date;
@@ -24,7 +24,7 @@ export interface IWalletTransaction {
 export interface IPartnerWallet extends Document {
   partnerId: string;
   isActivated: boolean;
-  activationStatus: 'inactive' | 'active';
+  activationStatus: "inactive" | "active";
 
   // Balances
   virtualBalance: number; // in ₹ (currently available for withdrawal)
@@ -39,7 +39,7 @@ export interface IPartnerWallet extends Document {
 
   // Bank & UPI Settlement Details
   payoutDetails?: {
-    type: 'upi' | 'bank_account';
+    type: "upi" | "bank_account";
     upiId?: string;
     bankAccount?: {
       accountNumber: string;
@@ -78,27 +78,27 @@ const WalletTransactionSchema = new Schema<IWalletTransaction>(
     },
     type: {
       type: String,
-      enum: ['credit', 'debit'],
+      enum: ["credit", "debit"],
       required: true,
     },
     category: {
       type: String,
       enum: [
-        'delivery_fee_online',
-        'delivery_fee_offline',
-        'delivery_fee',
-        'bonus',
-        'penalty_deduction',
-        'cash_settlement',
-        'payout_withdrawal',
-        'payout_refund',
+        "delivery_fee_online",
+        "delivery_fee_offline",
+        "delivery_fee",
+        "bonus",
+        "penalty_deduction",
+        "cash_settlement",
+        "payout_withdrawal",
+        "payout_refund",
       ],
       required: true,
     },
     status: {
       type: String,
-      enum: ['pending', 'completed', 'rejected'],
-      default: 'completed',
+      enum: ["pending", "completed", "rejected"],
+      default: "completed",
     },
     description: {
       type: String,
@@ -110,7 +110,7 @@ const WalletTransactionSchema = new Schema<IWalletTransaction>(
       default: Date.now,
     },
   },
-  { _id: false }
+  { _id: false },
 );
 
 export const PartnerWalletSchema = new Schema<IPartnerWallet>(
@@ -128,8 +128,8 @@ export const PartnerWalletSchema = new Schema<IPartnerWallet>(
     },
     activationStatus: {
       type: String,
-      enum: ['inactive', 'active'],
-      default: 'inactive',
+      enum: ["inactive", "active"],
+      default: "inactive",
     },
     virtualBalance: {
       type: Number,
@@ -169,7 +169,7 @@ export const PartnerWalletSchema = new Schema<IPartnerWallet>(
     payoutDetails: {
       type: {
         type: String,
-        enum: ['upi', 'bank_account'],
+        enum: ["upi", "bank_account"],
       },
       upiId: String,
       bankAccount: {
@@ -201,10 +201,13 @@ export const PartnerWalletSchema = new Schema<IPartnerWallet>(
         return ret;
       },
     },
-  }
+  },
 );
 
 export const getPartnerWalletModel = (): Model<IPartnerWallet> => {
-  const db = getAnalyticsDb();
-  return db.models.PartnerWallet || db.model<IPartnerWallet>('PartnerWallet', PartnerWalletSchema);
+  const db = getPartnerDb();
+  return (
+    db.models.PartnerWallet ||
+    db.model<IPartnerWallet>("PartnerWallet", PartnerWalletSchema)
+  );
 };

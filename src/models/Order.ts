@@ -1,5 +1,5 @@
 import { Document, Schema, Model } from 'mongoose';
-import { getAnalyticsDb } from '../config/database';
+import { getPartnerDb } from '../config/database';
 import { OrderStatus, PaymentMode, TransportMode } from '../types';
 
 export interface IOrderItem {
@@ -270,7 +270,7 @@ OrderSchema.index({ userId: 1, createdAt: -1 });
 OrderSchema.index({ assignedPartnerId: 1, status: 1 });
 
 export const getOrderModel = (): Model<IOrder> => {
-  const db = getAnalyticsDb();
+  const db = getPartnerDb();
   return db.models.Order || db.model<IOrder>('Order', OrderSchema);
 };
 

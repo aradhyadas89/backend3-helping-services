@@ -1,5 +1,5 @@
 import { Document, Schema, Model } from 'mongoose';
-import { getCatalogDb } from '../config/database';
+import { getCoreDb } from '../config/database';
 
 export interface IProduct extends Document {
   productId: string;
@@ -84,7 +84,7 @@ export const ProductSchema = new Schema<IProduct>(
 );
 
 export const getProductModel = (): Model<IProduct> => {
-  const db = getCatalogDb();
+  const db = getCoreDb();
   return db.models.Product || db.model<IProduct>('Product', ProductSchema);
 };
 

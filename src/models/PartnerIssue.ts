@@ -1,5 +1,5 @@
 import { Document, Schema, Model } from 'mongoose';
-import { getAnalyticsDb } from '../config/database';
+import { getPartnerDb } from '../config/database';
 
 export type IssueType =
   | 'CUSTOMER_UNREACHABLE'
@@ -114,6 +114,6 @@ export const PartnerIssueSchema = new Schema<IPartnerIssue>(
 PartnerIssueSchema.index({ partnerId: 1, createdAt: -1 });
 
 export const getPartnerIssueModel = (): Model<IPartnerIssue> => {
-  const db = getAnalyticsDb();
+  const db = getPartnerDb();
   return db.models.PartnerIssue || db.model<IPartnerIssue>('PartnerIssue', PartnerIssueSchema);
 };

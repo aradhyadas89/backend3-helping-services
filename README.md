@@ -32,12 +32,12 @@ In the **Helping Services** ecosystem, the architecture is divided across three 
                              |                 |      |       |       |       v
                              v                 v      v       v       v  +------------+
                +======================================================+  | Partner WS |
-               |          3 INTERCONNECTED MONGODB DATABASES          |  | /ws/partner|
+               |          2 INTERCONNECTED MONGODB DATABASES          |  | /ws/partner|
                +======================================================+  +------------+
-               |  1. Core DB (helping_services_core)                  |
-               |  2. Catalog DB (helping_services_catalog)            |
-               |  3. Analytics & Operations DB (orders, partners,     |
-               |     wallets, shifts, issues, telemetry)              |
+               |  1. Database 1: Core Platform DB (Core Users, Master |
+               |     Identity, Product Catalog, Pickup Hubs)          |
+               |  2. Database 2: Partner Fleet DB (Partners, KYC,     |
+               |     Orders, Wallets, Shifts, Issues, Telemetry)      |
                +======================================================+
 ```
 
@@ -258,12 +258,12 @@ npm start
 ```bash
 npm test
 ```
-All 6 test suites execute against in-memory MongoDB (`mongodb-memory-server`) with 100% passing results:
+All 7 test suites execute against in-memory MongoDB (`mongodb-memory-server`) with 100% passing results:
 ```
-Test Suites: 6 passed, 6 total
-Tests:       18 passed, 18 total
+Test Suites: 7 passed, 7 total
+Tests:       23 passed, 23 total
 Snapshots:   0 total
-Time:        12.4 s
+Time:        15.078 s
 ```
 
 ---

@@ -1,5 +1,5 @@
 import { Document, Schema, Model } from 'mongoose';
-import { getAnalyticsDb } from '../config/database';
+import { getPartnerDb } from '../config/database';
 
 export interface IPartnerTelemetry extends Document {
   partnerId: string;
@@ -96,6 +96,7 @@ PartnerTelemetrySchema.index({ location: '2dsphere' }, { sparse: true });
 PartnerTelemetrySchema.index({ partnerId: 1, timestamp: -1 });
 
 export const getPartnerTelemetryModel = (): Model<IPartnerTelemetry> => {
-  const db = getAnalyticsDb();
+  const db = getPartnerDb();
   return db.models.PartnerTelemetry || db.model<IPartnerTelemetry>('PartnerTelemetry', PartnerTelemetrySchema);
 };
+

@@ -197,3 +197,20 @@ Every applicant delivery partner must complete an exhaustive onboarding form com
 ### Rule 8.1: Immediate Critical Escalation
 - Triggering an emergency SOS (`POST /api/v1/partner/sos`) generates a `CRITICAL` severity `PartnerIssue` ticket with high-precision GPS coordinates.
 - Sends an instant acknowledgement over WebSocket (`SOS_ACKNOWLEDGED`) and forwards an escalation alert to the Telemetry Sub-Backend and designated emergency contacts.
+
+---
+
+## 9. 2 Interconnected Databases Governance & Referential Integrity Rules
+
+### Rule 9.1: Multi-Connection Domain Isolation
+- **Database 1 (Core Platform DB - `helping_services_core`)**: Owns `User` and `Product`. High read throughput for catalog search and customer verification.
+- **Database 2 (Partner Fleet DB - `helping_services_partner`)**: Owns `Partner`, `Order`, `PartnerWallet`, `PartnerShift`, `PartnerIssue`, `PartnerTelemetry`. High write throughput for GPS coordinates, battery stats, and order mutexes.
+- Write operations must never perform cross-database transactions; state transitions must be isolated within their dedicated collection.
+
+### Rule 9.2: Cross-Database Referential Integrity
+- An `Order` in Database 2 references `userId` and `items[].productId` from Database 1.
+- The `CrossDatabaseBridgeService` performs non-blocking concurrent queries across both connection pools to hydrate rich trip context (e.g. campus hub pickup coordinates) without locking catalog tables.
+
+### Rule 9.3: High-Availability & Development Fallback
+- If a secondary cluster connection cannot be established or in single-node local environments, the connection manager gracefully pools both logical entities on the primary connection without throwing unhandled exceptions.
+
