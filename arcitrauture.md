@@ -30,10 +30,10 @@ flowchart TD
         EmailService["Nodemailer / SMTP Service<br/>(OTPs, Welcome & Payout Emails)"]
     end
 
-    subgraph DataTier["2 Interconnected Databases Tier"]
+    subgraph DataTier["2 Interconnected Databases Tier (Independent Clusters)"]
         RedisCluster["Upstash Redis / Distributed Mutex<br/>• Atomic Lock: lock:order:ORD-xxx<br/>• Token Blacklist & Rate Limiting"]
-        CoreDB[("Database 1: Core Platform DB<br/>helping_services_core<br/>• Master Users & Student Identities<br/>• Commercial Product Catalog & Pickup Hubs")]
-        PartnerDB[("Database 2: Partner Fleet DB<br/>helping_services_partner<br/>• Partners, KYC, 6-digit Pxxxxx IDs<br/>• Wallets, Escrow Ledger & Payouts<br/>• Orders, Dual-Phase OTP Handshakes<br/>• Shifts, Telemetry & Issues")]
+        CoreDB[("Database 1: Sub-Backend 3 Core DB<br/>cluster0.g4pvinl.mongodb.net (helping_sub3_core)<br/>• Master Users & Student Identities<br/>• Commercial Product Catalog & Pickup Hubs")]
+        PartnerDB[("Database 2: Partner Fleet Operations DB<br/>cluster0.ahrotxv.mongodb.net (helping_services_partner)<br/>• Partners, KYC, 6-digit Pxxxxx IDs<br/>• Wallets, Escrow Ledger & Payouts<br/>• Orders, Dual-Phase OTP Handshakes<br/>• Shifts, Telemetry & Issues")]
         CoreDB <-->|"Interconnected Bridge (Cross-DB Joins)"| PartnerDB
     end
 
@@ -58,7 +58,7 @@ The Partner Sub-Backend connects to a high-throughput **dual-database topology**
 
 ```
 +----------------------------------------------------------------------------------------------------+
-| DATABASE 1: CORE PLATFORM DATABASE (helping_services_core)                                         |
+| DATABASE 1: SUB-BACKEND 3 CORE DATABASE (helping_sub3_core) — cluster0.g4pvinl.mongodb.net        |
 +----------------------------------------------------------------------------------------------------+
 | Accessor: getCoreDb()                                                                              |
 | Primary Responsibility: Master identity, customer profiles, catalog inventory & campus pickup hubs |
@@ -70,7 +70,7 @@ The Partner Sub-Backend connects to a high-throughput **dual-database topology**
                                                 |  Interconnected via CrossDatabaseBridgeService
                                                 v
 +----------------------------------------------------------------------------------------------------+
-| DATABASE 2: PARTNER FLEET & OPERATIONS DATABASE (helping_services_partner)                          |
+| DATABASE 2: PARTNER FLEET & OPERATIONS DATABASE (helping_services_partner) — cluster0.ahrotxv      |
 +----------------------------------------------------------------------------------------------------+
 | Accessor: getPartnerDb()                                                                           |
 | Primary Responsibility: Fleet management, trip lifecycles, virtual earnings escrow & telemetry      |
