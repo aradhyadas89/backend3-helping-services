@@ -41,9 +41,9 @@ export const env = {
   MONGODB_URL: process.env.MONGODB_URL || 'mongodb://localhost:27017/helping_services_partner',
   MONGODB_DB_NAME: process.env.MONGODB_DB_NAME || 'helping_services_partner',
 
-  // Database 1: Core Platform DB (Users, Master Identity, Products, Catalog, Pickup Hubs)
+  // Database 1: Sub-Backend 3 Core DB (Users, Master Identity, Products, Catalog, Pickup Hubs - Separate from Main)
   MONGODB_CORE_URL: process.env.MONGODB_CORE_URL || process.env.MONGODB_CATALOG_URL || '',
-  MONGODB_CORE_DB_NAME: process.env.MONGODB_CORE_DB_NAME || 'helping_services_core',
+  MONGODB_CORE_DB_NAME: process.env.MONGODB_CORE_DB_NAME || 'helping_sub3_core',
 
   // Database 2: Partner Fleet & Operations DB (Partners, Wallets, Orders, Shifts, Telemetry, Issues)
   MONGODB_PARTNER_URL: process.env.MONGODB_PARTNER_URL || process.env.MONGODB_ANALYTICS_URL || process.env.MONGODB_URL || '',
@@ -53,7 +53,7 @@ export const env = {
   MONGODB_ANALYTICS_URL: process.env.MONGODB_PARTNER_URL || process.env.MONGODB_ANALYTICS_URL || process.env.MONGODB_URL || '',
   MONGODB_ANALYTICS_DB_NAME: process.env.MONGODB_PARTNER_DB_NAME || process.env.MONGODB_ANALYTICS_DB_NAME || 'helping_services_partner',
   MONGODB_CATALOG_URL: process.env.MONGODB_CORE_URL || process.env.MONGODB_CATALOG_URL || '',
-  MONGODB_CATALOG_DB_NAME: process.env.MONGODB_CORE_DB_NAME || 'helping_services_core',
+  MONGODB_CATALOG_DB_NAME: process.env.MONGODB_CORE_DB_NAME || 'helping_sub3_core',
 
   MONGODB_MAX_POOL_SIZE: parseInt(process.env.MONGODB_MAX_POOL_SIZE || '50', 10),
   MONGODB_MIN_POOL_SIZE: parseInt(process.env.MONGODB_MIN_POOL_SIZE || '10', 10),
