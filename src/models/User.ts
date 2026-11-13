@@ -131,3 +131,4 @@ export const getUserModel = (): Model<IUser> => {
   const db = getCoreDb();
   return db.models.User || db.model<IUser>('User', UserSchema);
 };
+
