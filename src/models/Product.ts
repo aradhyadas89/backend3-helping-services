@@ -87,3 +87,4 @@ export const getProductModel = (): Model<IProduct> => {
   const db = getCatalogDb();
   return db.models.Product || db.model<IProduct>('Product', ProductSchema);
 };
+

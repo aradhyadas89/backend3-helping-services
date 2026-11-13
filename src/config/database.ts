@@ -140,3 +140,4 @@ export async function closeDB(): Promise<void> {
     logger.error('Error closing database connections:', error);
   }
 }
+

@@ -21,3 +21,14 @@ export const toggleDutyStatusSchema = z.object({
 export const switchTransportModeSchema = z.object({
   transportMode: z.enum(['cycle', 'walk']),
 });
+
+export const appOpenEventSchema = z.object({
+  eventType: z.enum(['app_open', 'app_background', 'app_close', 'location_ping', 'duty_toggle']).default('app_open'),
+  batteryPercentage: z.number().min(0).max(100),
+  isCharging: z.boolean().optional().default(false),
+  isOnline: z.boolean().optional(),
+  appState: z.enum(['foreground', 'background', 'closed']).default('foreground'),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  deviceOs: z.string().optional(),
+});

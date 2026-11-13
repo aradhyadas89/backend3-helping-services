@@ -402,7 +402,12 @@ export class PartnerOrderService {
 
     // Credit delivery fee to Partner Wallet
     if (partner) {
-      await partnerWalletService.creditDeliveryFee(orderId, partnerId, order.deliveryFee);
+      await partnerWalletService.creditDeliveryFee(
+        orderId,
+        partnerId,
+        order.deliveryFee,
+        order.paymentMode || 'ONLINE'
+      );
     }
 
     logger.info(`[ORDER DELIVERED] Order ${orderId} delivered by ${partnerId}. Penalized: ${isPenalized}`);

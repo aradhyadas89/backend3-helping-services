@@ -7,6 +7,7 @@ import shiftRouter from './shift.route';
 import walletRouter from './wallet.route';
 import performanceRouter from './performance.route';
 import issueRouter from './issue.route';
+import adminRouter from './admin.route';
 
 const apiRouter = Router();
 
@@ -34,5 +35,8 @@ apiRouter.use('/partner/performance', performanceRouter);
 // 8. Issues & Emergency SOS Trigger
 apiRouter.use('/partner/issues', issueRouter);
 apiRouter.use('/partner', issueRouter);
+
+// 9. Admin Operations (Partner Approvals, Payouts, Google Sync)
+apiRouter.use('/admin', adminRouter);
 
 export default apiRouter;

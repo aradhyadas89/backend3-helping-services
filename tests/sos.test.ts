@@ -55,3 +55,4 @@ describe('Partner Issue Reporting & Emergency SOS API', () => {
     expect(sosRes.body.data.severity).toBe('CRITICAL');
   });
 });
+

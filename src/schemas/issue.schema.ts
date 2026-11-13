@@ -23,3 +23,4 @@ export const triggerSosSchema = z.object({
   batteryLevel: z.number().min(0).max(100).optional(),
   description: z.string().max(500).optional(),
 });
+

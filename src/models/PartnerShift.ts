@@ -1,6 +1,6 @@
-import { Document, Schema, Model } from 'mongoose';
-import { getAnalyticsDb } from '../config/database';
-import { ShiftStatus } from '../types';
+import { Document, Schema, Model } from "mongoose";
+import { getAnalyticsDb } from "../config/database";
+import { ShiftStatus } from "../types";
 
 export interface IShiftBreak {
   startTime: Date;
@@ -20,11 +20,11 @@ export interface IPartnerShift extends Document {
   totalTripsCompleted: number;
   totalEarningsEarned: number;
   startLocation?: {
-    type: 'Point';
+    type: "Point";
     coordinates: [number, number];
   };
   endLocation?: {
-    type: 'Point';
+    type: "Point";
     coordinates: [number, number];
   };
   breaks: IShiftBreak[];
@@ -36,17 +36,17 @@ const ShiftBreakSchema = new Schema<IShiftBreak>(
   {
     startTime: { type: Date, required: true },
     endTime: { type: Date },
-    reason: { type: String, default: 'Rest / Meal Break' },
+    reason: { type: String, default: "Rest / Meal Break" },
   },
-  { _id: false }
+  { _id: false },
 );
 
 const PointSchema = new Schema(
   {
-    type: { type: String, enum: ['Point'], required: true },
+    type: { type: String, enum: ["Point"], required: true },
     coordinates: { type: [Number], required: true },
   },
-  { _id: false }
+  { _id: false },
 );
 
 export const PartnerShiftSchema = new Schema<IPartnerShift>(
@@ -74,8 +74,8 @@ export const PartnerShiftSchema = new Schema<IPartnerShift>(
     },
     status: {
       type: String,
-      enum: ['active', 'break', 'completed'],
-      default: 'active',
+      enum: ["active", "break", "completed"],
+      default: "active",
       index: true,
     },
     startBatteryLevel: Number,
@@ -111,12 +111,15 @@ export const PartnerShiftSchema = new Schema<IPartnerShift>(
         return ret;
       },
     },
-  }
+  },
 );
 
 PartnerShiftSchema.index({ partnerId: 1, createdAt: -1 });
 
 export const getPartnerShiftModel = (): Model<IPartnerShift> => {
   const db = getAnalyticsDb();
-  return db.models.PartnerShift || db.model<IPartnerShift>('PartnerShift', PartnerShiftSchema);
+  return (
+    db.models.PartnerShift ||
+    db.model<IPartnerShift>("PartnerShift", PartnerShiftSchema)
+  );
 };

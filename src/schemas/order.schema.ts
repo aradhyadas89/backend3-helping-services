@@ -24,3 +24,4 @@ export const queryIncomingOffersSchema = z.object({
   longitude: z.coerce.number().min(-180).max(180).optional(),
   radiusMeters: z.coerce.number().min(100).max(10000).default(2500),
 });
+

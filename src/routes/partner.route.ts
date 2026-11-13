@@ -4,14 +4,78 @@ import {
   toggleDutyStatusSchema,
   updateLocationSchema,
   switchTransportModeSchema,
+  appOpenEventSchema,
 } from '../schemas/partner.schema';
 import { requirePartnerAuth } from '../middlewares/auth.middleware';
 import { getPartnerModel } from '../models/Partner';
+import { telemetryService } from '../services/telemetry.service';
 import { mainBackendClient } from '../services/main-backend-client.service';
 import { sendSuccess } from '../utils/response.utils';
 import { NotFoundException } from '../middlewares/errorHandler';
 
 const router = Router();
+
+/**
+ * @route   POST /api/v1/partner/app-event
+ * @desc    Log app open / lifecycle event with offline/online state, battery %, and background GPS
+ */
+router.post(
+  '/app-event',
+  requirePartnerAuth,
+  validateBody(appOpenEventSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const { eventType, batteryPercentage, isCharging, isOnline, appState, latitude, longitude, deviceOs } = req.body;
+
+      const telemetry = await telemetryService.recordAppEvent({
+        partnerId,
+        eventType,
+        batteryPercentage,
+        isCharging,
+        isOnline,
+        appState,
+        latitude,
+        longitude,
+        deviceOs,
+      });
+
+      // Forward to Telemetry Sub-Backend if coordinates exist
+      if (latitude !== undefined && longitude !== undefined) {
+        mainBackendClient.streamLocationPing({
+          partnerId,
+          latitude,
+          longitude,
+          role: 'partner',
+          batteryLevel: batteryPercentage,
+          isCharging,
+        });
+      }
+
+      return sendSuccess(res, telemetry, 'App lifecycle telemetry event logged successfully', 201);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   GET /api/v1/partner/telemetry-history
+ * @desc    View partner telemetry and app session history
+ */
+router.get(
+  '/telemetry-history',
+  requirePartnerAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const history = await telemetryService.getPartnerTelemetryHistory(partnerId);
+      return sendSuccess(res, history, 'Partner telemetry history retrieved');
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 /**
  * @route   POST /api/v1/partner/duty/toggle
@@ -42,7 +106,7 @@ router.post(
       if (batteryLevel !== undefined) updateData.batteryLevel = batteryLevel;
 
       const partner = await Partner.findOneAndUpdate(
-        { partnerId },
+        { partnerId, isDeleted: false },
         { $set: updateData },
         { new: true }
       );
@@ -50,6 +114,16 @@ router.post(
       if (!partner) {
         throw new NotFoundException(`Partner ${partnerId} not found`);
       }
+
+      // Record duty toggle event in telemetry
+      await telemetryService.recordAppEvent({
+        partnerId,
+        eventType: 'duty_toggle',
+        isOnline,
+        batteryPercentage: batteryLevel || partner.batteryLevel || 100,
+        latitude,
+        longitude,
+      });
 
       // Forward status to telemetry engine
       mainBackendClient.streamLocationPing({
@@ -87,7 +161,7 @@ router.post(
       const Partner = getPartnerModel();
 
       const partner = await Partner.findOneAndUpdate(
-        { partnerId },
+        { partnerId, isDeleted: false },
         {
           $set: {
             latitude,
@@ -152,7 +226,7 @@ router.patch(
       const Partner = getPartnerModel();
 
       const partner = await Partner.findOneAndUpdate(
-        { partnerId },
+        { partnerId, isDeleted: false },
         { $set: { transportMode } },
         { new: true }
       );
@@ -184,7 +258,7 @@ router.get(
       const partnerId = req.user!.partnerId;
       const Partner = getPartnerModel();
       const partner = await Partner.findOne(
-        { partnerId },
+        { partnerId, isDeleted: false },
         { isOnline: 1, activeOrderId: 1, transportMode: 1, lastLocationUpdate: 1, tier: 1 }
       ).lean();
 

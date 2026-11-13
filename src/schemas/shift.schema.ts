@@ -16,3 +16,4 @@ export const toggleBreakSchema = z.object({
   action: z.enum(['start', 'end']),
   reason: z.string().max(200).optional(),
 });
+

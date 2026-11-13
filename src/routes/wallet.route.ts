@@ -1,21 +1,21 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { validateBody } from '../middlewares/validate';
 import {
-  updatePayoutDetailsSchema,
+  activateWalletSchema,
   requestWithdrawalSchema,
+  updatePayoutDetailsSchema,
   cashDepositReconciliationSchema,
 } from '../schemas/wallet.schema';
 import { requirePartnerAuth } from '../middlewares/auth.middleware';
 import { partnerWalletService } from '../services/partner-wallet.service';
 import { getPartnerWalletModel } from '../models/PartnerWallet';
 import { sendSuccess } from '../utils/response.utils';
-import { NotFoundException } from '../middlewares/errorHandler';
 
 const router = Router();
 
 /**
  * @route   GET /api/v1/partner/wallet
- * @desc    Get partner virtual balance, pending cash hold, and transaction ledger
+ * @desc    Get partner wallet summary with online & offline earnings breakdown
  */
 router.get(
   '/',
@@ -23,24 +23,60 @@ router.get(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const partnerId = req.user!.partnerId;
-      const wallet = await partnerWalletService.getWallet(partnerId);
-
-      const withdrawableBalance = Math.max(0, wallet.virtualBalance - wallet.pendingCashHold);
+      const walletSummary = await partnerWalletService.getWallet(partnerId);
 
       return sendSuccess(
         res,
-        {
-          partnerId: wallet.partnerId,
-          virtualBalance: wallet.virtualBalance,
-          pendingCashHold: wallet.pendingCashHold,
-          withdrawableBalance,
-          totalEarned: wallet.totalEarned,
-          payoutUpiId: wallet.payoutUpiId,
-          payoutBankAccount: wallet.payoutBankAccount,
-          transactions: wallet.transactions.slice(-50).reverse(), // latest 50 txns
-        },
-        'Partner wallet details retrieved'
+        walletSummary,
+        walletSummary.isActivated
+          ? 'Partner wallet details retrieved'
+          : 'Wallet activation required. Please submit your UPI or Bank details.'
       );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   POST /api/v1/partner/wallet/activate
+ * @desc    First-time wallet activation: submit UPI or Bank Account details (syncs to Google Sheet & Admin Panel)
+ */
+router.post(
+  '/activate',
+  requirePartnerAuth,
+  validateBody(activateWalletSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const wallet = await partnerWalletService.activateWallet(partnerId, req.body);
+      return sendSuccess(
+        res,
+        wallet,
+        'Wallet activated successfully! Your payout credentials have been verified and synced with administration.',
+        200
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   POST /api/v1/partner/wallet/withdraw
+ * @desc    Request withdrawal of virtual earnings (Minimum ₹100, moves balance to pending)
+ */
+router.post(
+  '/withdraw',
+  requirePartnerAuth,
+  validateBody(requestWithdrawalSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const { amount } = req.body;
+
+      const result = await partnerWalletService.requestWithdrawal(partnerId, amount);
+      return sendSuccess(res, result, result.message);
     } catch (error) {
       next(error);
     }
@@ -67,7 +103,7 @@ router.get(
 
 /**
  * @route   PUT /api/v1/partner/wallet/payout-details
- * @desc    Configure payout destination (UPI VPA or Bank Account)
+ * @desc    Configure/Update payout destination (UPI VPA or Bank Account)
  */
 router.put(
   '/payout-details',
@@ -90,27 +126,6 @@ router.put(
       );
 
       return sendSuccess(res, updated, 'Payout credentials updated successfully');
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-/**
- * @route   POST /api/v1/partner/wallet/withdraw
- * @desc    Request withdrawal of virtual earnings
- */
-router.post(
-  '/withdraw',
-  requirePartnerAuth,
-  validateBody(requestWithdrawalSchema),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const partnerId = req.user!.partnerId;
-      const { amount, payoutUpiId } = req.body;
-
-      const result = await partnerWalletService.requestWithdrawal(partnerId, amount, payoutUpiId);
-      return sendSuccess(res, result, result.message);
     } catch (error) {
       next(error);
     }

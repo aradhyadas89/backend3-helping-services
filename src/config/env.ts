@@ -54,10 +54,26 @@ export const env = {
   UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL || '',
   UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN || '',
 
+  // Email Configuration (SMTP / Nodemailer)
+  SMTP_HOST: process.env.SMTP_HOST || 'smtp.gmail.com',
+  SMTP_PORT: parseInt(process.env.SMTP_PORT || '465', 10),
+  SMTP_USER: process.env.SMTP_USER || '',
+  SMTP_PASS: process.env.SMTP_PASS || '',
+  SMTP_FROM: process.env.SMTP_FROM || 'Helping Services Partner Team <helpingservicesteam@gmail.com>',
+  SMTP_SECURE: process.env.SMTP_SECURE === 'true' || true,
+
+  // Google Integration (Google Sheets & Google Drive)
+  GOOGLE_SERVICE_ACCOUNT_EMAIL: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '',
+  GOOGLE_PRIVATE_KEY: (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
+  GOOGLE_SHEET_ID: process.env.GOOGLE_SHEET_ID || '',
+  GOOGLE_DRIVE_FOLDER_ID: process.env.GOOGLE_DRIVE_FOLDER_ID || '',
+
   // Partner Fleet Rules
   ORDER_ACCEPT_TIMEOUT_SECONDS: parseInt(process.env.ORDER_ACCEPT_TIMEOUT_SECONDS || '45', 10),
   OFFLINE_CASH_HOLD_MAX_INR: parseFloat(process.env.OFFLINE_CASH_HOLD_MAX_INR || '500.0'),
+  MIN_WITHDRAWAL_INR: parseFloat(process.env.MIN_WITHDRAWAL_INR || '100.0'),
   ONLINE_TO_OFFLINE_RATIO_TARGET: parseInt(process.env.ONLINE_TO_OFFLINE_RATIO_TARGET || '5', 10),
   MERCY_EXTENSION_MINUTES: parseInt(process.env.MERCY_EXTENSION_MINUTES || '5', 10),
   SOS_ALERT_NOTIFICATION_EMAIL: process.env.SOS_ALERT_NOTIFICATION_EMAIL || 'helpingservicesteam@gmail.com',
 };
+

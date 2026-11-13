@@ -71,3 +71,4 @@ export function calculateTravelEtaSeconds(
   const rawTravelSeconds = distanceMeters / speedMps;
   return Math.ceil(rawTravelSeconds + trafficBufferSeconds);
 }
+

@@ -3,10 +3,46 @@ import { getAnalyticsDb } from '../config/database';
 import { TransportMode, PartnerTier } from '../types';
 
 export interface IPartner extends Document {
-  partnerId: string;
+  partnerId: string; // e.g. P10001 or DRAFT-xxxx
   name: string;
-  email: string;
+  gender: 'male' | 'female' | 'other';
   phone: string;
+  address: string;
+  email: string;
+  emailVerified: boolean;
+  passwordHash?: string;
+
+  // KYC Identifiers & Campus Info
+  aadharNumber?: string;
+  panCardNumber?: string;
+  collegeName?: string;
+  collegeRollNumber?: string;
+  department?: string;
+
+  // KYC Documents & Verification Photos
+  aadharCardPhotoUrl?: string;
+  panCardPhotoUrl?: string;
+  liveCapturePhotoUrl?: string;
+
+  // Status & Lifecycle
+  kycStatus: 'pending_email' | 'submitted' | 'verified' | 'rejected';
+  approvalStatus: 'pending' | 'approved' | 'rejected';
+  rejectionReason?: string;
+  approvedAt?: Date;
+  rejectedAt?: Date;
+  isDeleted: boolean;
+  deletedAt?: Date;
+
+  // App & Device Telemetry Snapshot
+  lastAppOpen?: Date;
+  lastBatteryPercentage?: number;
+  lastBatteryCharging?: boolean;
+  appState?: 'foreground' | 'background' | 'closed';
+  batteryLevel?: number;
+  isCharging?: boolean;
+  deviceOs?: string;
+
+  // Operations & Dispatch
   isOnline: boolean;
   transportMode: TransportMode;
   tier: PartnerTier;
@@ -27,17 +63,9 @@ export interface IPartner extends Document {
   activeOrderId?: string | null;
   isBlocked: boolean;
 
-  // KYC & Campus Details
-  kycStatus: 'pending' | 'verified' | 'rejected';
-  collegeRollNumber?: string;
-  department?: string;
+  // Safety & Emergency
   emergencyContactName?: string;
   emergencyContactPhone?: string;
-
-  // Device & Telemetry Snapshot
-  batteryLevel?: number;
-  isCharging?: boolean;
-  deviceOs?: string;
 
   createdAt: Date;
   updatedAt: Date;
@@ -72,18 +100,96 @@ export const PartnerSchema = new Schema<IPartner>(
       required: true,
       trim: true,
     },
-    email: {
+    gender: {
       type: String,
-      required: true,
-      unique: true,
-      lowercase: true,
-      trim: true,
+      enum: ['male', 'female', 'other'],
+      default: 'male',
     },
     phone: {
       type: String,
       required: true,
       trim: true,
     },
+    address: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+      index: true,
+    },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    passwordHash: {
+      type: String,
+      select: false, // Don't return password by default
+    },
+    aadharNumber: {
+      type: String,
+      trim: true,
+    },
+    panCardNumber: {
+      type: String,
+      trim: true,
+      uppercase: true,
+    },
+    collegeName: {
+      type: String,
+      trim: true,
+    },
+    collegeRollNumber: {
+      type: String,
+      trim: true,
+    },
+    department: {
+      type: String,
+      trim: true,
+    },
+    aadharCardPhotoUrl: String,
+    panCardPhotoUrl: String,
+    liveCapturePhotoUrl: String,
+
+    kycStatus: {
+      type: String,
+      enum: ['pending_email', 'submitted', 'verified', 'rejected'],
+      default: 'pending_email',
+      index: true,
+    },
+    approvalStatus: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected'],
+      default: 'pending',
+      index: true,
+    },
+    rejectionReason: String,
+    approvedAt: Date,
+    rejectedAt: Date,
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    deletedAt: Date,
+
+    lastAppOpen: Date,
+    lastBatteryPercentage: Number,
+    lastBatteryCharging: Boolean,
+    appState: {
+      type: String,
+      enum: ['foreground', 'background', 'closed'],
+      default: 'foreground',
+    },
+    batteryLevel: Number,
+    isCharging: Boolean,
+    deviceOs: String,
+
     isOnline: {
       type: Boolean,
       default: false,
@@ -146,18 +252,8 @@ export const PartnerSchema = new Schema<IPartner>(
       type: Boolean,
       default: false,
     },
-    kycStatus: {
-      type: String,
-      enum: ['pending', 'verified', 'rejected'],
-      default: 'verified',
-    },
-    collegeRollNumber: String,
-    department: String,
     emergencyContactName: String,
     emergencyContactPhone: String,
-    batteryLevel: Number,
-    isCharging: Boolean,
-    deviceOs: String,
   },
   {
     timestamps: true,
@@ -166,6 +262,7 @@ export const PartnerSchema = new Schema<IPartner>(
         ret.id = ret._id;
         delete ret._id;
         delete ret.__v;
+        delete ret.passwordHash;
         return ret;
       },
     },
@@ -174,6 +271,7 @@ export const PartnerSchema = new Schema<IPartner>(
 
 PartnerSchema.index({ currentLocation: '2dsphere' }, { sparse: true });
 PartnerSchema.index({ isOnline: 1, isBlocked: 1 });
+PartnerSchema.index({ approvalStatus: 1, kycStatus: 1 });
 
 export const getPartnerModel = (): Model<IPartner> => {
   const db = getAnalyticsDb();
