@@ -71,11 +71,12 @@ export const env = {
   SMTP_FROM: process.env.SMTP_FROM || 'Helping Services Partner Team <helpingservicesteam@gmail.com>',
   SMTP_SECURE: process.env.SMTP_SECURE === 'true' || true,
 
-  // Google Integration (Google Sheets & Google Drive)
+  // Google Integration (Google Sheets, Drive & Maps)
   GOOGLE_SERVICE_ACCOUNT_EMAIL: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '',
   GOOGLE_PRIVATE_KEY: (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
   GOOGLE_SHEET_ID: process.env.GOOGLE_SHEET_ID || '',
   GOOGLE_DRIVE_FOLDER_ID: process.env.GOOGLE_DRIVE_FOLDER_ID || '',
+  GOOGLE_MAPS_API_KEY: process.env.GOOGLE_MAPS_API_KEY || '',
 
   // Partner Fleet Rules
   ORDER_ACCEPT_TIMEOUT_SECONDS: parseInt(process.env.ORDER_ACCEPT_TIMEOUT_SECONDS || '45', 10),

@@ -4,9 +4,10 @@ import { googleIntegrationService } from '../src/services/google-integration.ser
 import { emailService } from '../src/services/email.service';
 import { getPartnerModel } from '../src/models/Partner';
 import { getPartnerWalletModel } from '../src/models/PartnerWallet';
+import { env } from '../src/config/env';
 
 describe('Partner Complete KYC, Approval, Wallet & Telemetry Flow', () => {
-  const adminSecretHeader = { 'x-admin-sub-backend-secret': 'helping-services-admin-sub-backend-secret-2026' };
+  const adminSecretHeader = { 'x-admin-sub-backend-secret': env.ADMIN_SUB_BACKEND_SECRET };
 
   beforeEach(() => {
     emailService.clearMockInbox();
