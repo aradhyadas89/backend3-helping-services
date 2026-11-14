@@ -77,6 +77,8 @@ export const env = {
   GOOGLE_SHEET_ID: process.env.GOOGLE_SHEET_ID || '',
   GOOGLE_DRIVE_FOLDER_ID: process.env.GOOGLE_DRIVE_FOLDER_ID || '',
   GOOGLE_MAPS_API_KEY: process.env.GOOGLE_MAPS_API_KEY || '',
+  MAPPLS_API_KEY: process.env.MAPPLS_API_KEY || '',
+  MAPPLS_CLIENT_SECRET: process.env.MAPPLS_CLIENT_SECRET || '',
 
   // Partner Fleet Rules
   ORDER_ACCEPT_TIMEOUT_SECONDS: parseInt(process.env.ORDER_ACCEPT_TIMEOUT_SECONDS || '45', 10),
