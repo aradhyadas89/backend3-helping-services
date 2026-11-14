@@ -7,6 +7,7 @@ let mongoServer: MongoMemoryServer;
 
 beforeAll(async () => {
   process.env.NODE_ENV = 'test';
+  process.env.MONGOMS_STARTUP_TIMEOUT = '60000';
   mongoServer = await MongoMemoryServer.create();
   const uri = mongoServer.getUri();
 

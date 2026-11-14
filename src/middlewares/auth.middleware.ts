@@ -1,10 +1,19 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { env } from '../config/env';
 import { lockManager } from '../config/redis';
 import { getPartnerModel } from '../models/Partner';
 import { UnauthorizedException, ForbiddenException } from './errorHandler';
 import { PartnerAuthUser } from '../types';
+
+function safeCompare(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 export async function requirePartnerAuth(
   req: Request,
@@ -96,8 +105,8 @@ export async function requirePartnerWithGps(
  * Admin authorization check via JWT role or internal secret
  */
 export function requireAdminAuth(req: Request, _res: Response, next: NextFunction): void {
-  const secretHeader = req.headers['x-admin-sub-backend-secret'] || req.headers['x-admin-secret'];
-  if (secretHeader && secretHeader === env.ADMIN_SUB_BACKEND_SECRET) {
+  const secretHeader = (req.headers['x-admin-sub-backend-secret'] || req.headers['x-admin-secret']) as string | undefined;
+  if (secretHeader && safeCompare(secretHeader, env.ADMIN_SUB_BACKEND_SECRET)) {
     return next();
   }
 

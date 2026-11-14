@@ -21,6 +21,8 @@ export function createApp(): Application {
       origin: (origin, callback) => {
         if (!origin || env.CORS_ORIGINS.includes(origin) || env.CORS_ORIGINS.includes('*')) {
           callback(null, true);
+        } else if (env.ENVIRONMENT === 'production') {
+          callback(new Error('CORS policy: Origin not allowed'));
         } else {
           callback(null, true); // Permissive in dev/intranet sub-backends
         }

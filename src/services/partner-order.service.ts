@@ -292,6 +292,10 @@ export class PartnerOrderService {
       throw new ConflictException('Cash for this order has already been collected and verified');
     }
 
+    if (order.cashCollectionOtpExpiresAt && new Date() > order.cashCollectionOtpExpiresAt) {
+      throw new BadRequestException('Cash collection OTP has expired. Please ask the user to regenerate.');
+    }
+
     if (order.cashCollectionOtp !== otp) {
       throw new BadRequestException('Invalid cash collection OTP code provided by user');
     }
@@ -365,6 +369,10 @@ export class PartnerOrderService {
 
     if (order.status === 'DELIVERED') {
       throw new ConflictException('This order has already been delivered');
+    }
+
+    if (order.deliveryOtpExpiresAt && new Date() > order.deliveryOtpExpiresAt) {
+      throw new BadRequestException('Delivery confirmation OTP has expired.');
     }
 
     if (order.deliveryOtp !== otp) {
@@ -708,6 +716,9 @@ export class PartnerOrderService {
     if (normalized === 'out_for_delivery' || normalized === 'delivery_in_progress') {
       order.status = 'DELIVERY_IN_PROGRESS';
     } else if (normalized === 'delivered') {
+      if (order.paymentMode === 'OFFLINE' && !order.isCashCollected) {
+        throw new BadRequestException('Cannot mark offline order as delivered before cash collection has been verified');
+      }
       order.status = 'DELIVERED';
       order.deliveredAt = new Date();
     } else {

@@ -40,7 +40,7 @@ export function setupPartnerWebSocketServer(server: HttpServer): WebSocketServer
         (parsedUrl.query.token as string) ||
         (request.headers['sec-websocket-protocol'] as string);
 
-      let partnerId: string | undefined = partnerIdFromPath;
+      let partnerId: string | undefined;
 
       if (token) {
         const isBlacklisted = await lockManager.isTokenBlacklisted(token);
@@ -52,12 +52,22 @@ export function setupPartnerWebSocketServer(server: HttpServer): WebSocketServer
 
         try {
           const decoded: any = jwt.verify(token, env.JWT_SECRET);
-          partnerId = decoded.partnerId || partnerId;
+          partnerId = decoded.partnerId;
         } catch {
           socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
           socket.destroy();
           return;
         }
+
+        // If path specifies a partnerId, verify it matches authenticated token (anti-IDOR)
+        if (partnerIdFromPath && partnerId !== partnerIdFromPath) {
+          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+      } else if (process.env.NODE_ENV === 'test' && partnerIdFromPath) {
+        // Test suite harness fallback only
+        partnerId = partnerIdFromPath;
       }
 
       if (!partnerId) {

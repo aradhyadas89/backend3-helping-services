@@ -481,6 +481,9 @@ export class PartnerAuthService {
     identifier: string,
     password: string
   ): Promise<{ partner: IPartner; token: string }> {
+    if (typeof identifier !== 'string' || typeof password !== 'string') {
+      throw new BadRequestException('Identifier and password must be valid strings');
+    }
     const normalizedIdentifier = identifier.trim();
     const isEmail = normalizedIdentifier.includes('@');
     const Partner = getPartnerModel();
@@ -617,6 +620,14 @@ export class PartnerAuthService {
    * Step 9: Change Password (Logged-in Partner)
    */
   async changePassword(partnerId: string, oldPassword: string, newPassword: string): Promise<{ message: string }> {
+    if (typeof oldPassword !== 'string' || typeof newPassword !== 'string') {
+      throw new BadRequestException('Passwords must be valid strings');
+    }
+
+    if (newPassword.length < 6) {
+      throw new BadRequestException('New password must be at least 6 characters long');
+    }
+
     const Partner = getPartnerModel();
     const partner = await Partner.findOne({ partnerId, isDeleted: false }).select('+passwordHash');
 

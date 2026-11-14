@@ -6,7 +6,8 @@ import { logger } from '../config/logger';
 import { partnerWsDispatcher } from '../websocket/partner-ws.dispatcher';
 import { googleIntegrationService } from './google-integration.service';
 import { emailService } from './email.service';
-import { BadRequestException, NotFoundException } from '../middlewares/errorHandler';
+import { lockManager } from '../config/redis';
+import { BadRequestException, NotFoundException, ConflictException } from '../middlewares/errorHandler';
 
 export class PartnerWalletService {
   private generateTxId(): string {
@@ -312,79 +313,89 @@ export class PartnerWalletService {
     remainingVirtualBalance: number;
     pendingWithdrawal: number;
   }> {
-    const PartnerWallet = getPartnerWalletModel();
-    const Partner = getPartnerModel();
-
-    const [wallet, partner] = await Promise.all([
-      PartnerWallet.findOne({ partnerId }),
-      Partner.findOne({ partnerId }),
-    ]);
-
-    if (!wallet) {
-      throw new NotFoundException(`Wallet for partner ${partnerId} not found`);
+    const lockKey = `lock:wallet:${partnerId}`;
+    const acquired = await lockManager.acquireLock(lockKey, 10);
+    if (!acquired) {
+      throw new ConflictException('Another wallet operation is currently in progress. Please retry.');
     }
 
-    if (!wallet.isActivated) {
-      throw new BadRequestException(
-        'Wallet is not activated yet. Please activate your wallet by submitting your UPI or Bank Account details first.'
-      );
+    try {
+      const PartnerWallet = getPartnerWalletModel();
+      const Partner = getPartnerModel();
+
+      const [wallet, partner] = await Promise.all([
+        PartnerWallet.findOne({ partnerId }),
+        Partner.findOne({ partnerId }),
+      ]);
+
+      if (!wallet) {
+        throw new NotFoundException(`Wallet for partner ${partnerId} not found`);
+      }
+
+      if (!wallet.isActivated) {
+        throw new BadRequestException(
+          'Wallet is not activated yet. Please activate your wallet by submitting your UPI or Bank Account details first.'
+        );
+      }
+
+      if (amount < env.MIN_WITHDRAWAL_INR) {
+        throw new BadRequestException(`Minimum withdrawal amount is ₹${env.MIN_WITHDRAWAL_INR.toFixed(2)}`);
+      }
+
+      // Available withdrawable balance = virtualBalance - pendingCashHold
+      const withdrawable = Math.max(0, wallet.virtualBalance - wallet.pendingCashHold);
+      if (amount > withdrawable) {
+        throw new BadRequestException(
+          `Insufficient withdrawable balance. Your withdrawable amount is ₹${withdrawable.toFixed(2)} (Available ₹${wallet.virtualBalance.toFixed(2)} minus Pending Cash Hold ₹${wallet.pendingCashHold.toFixed(2)})`
+        );
+      }
+
+      const destination =
+        wallet.payoutDetails?.type === 'upi'
+          ? `UPI: ${wallet.payoutDetails.upiId}`
+          : wallet.payoutDetails?.bankAccount
+          ? `Bank A/C: ${wallet.payoutDetails.bankAccount.accountNumber} (${wallet.payoutDetails.bankAccount.ifscCode})`
+          : wallet.payoutUpiId || 'Primary Payout Method';
+
+      const txId = this.generateTxId();
+
+      // Deduct from virtual balance, add to pendingWithdrawal
+      wallet.virtualBalance -= amount;
+      wallet.pendingWithdrawal += amount;
+
+      wallet.transactions.push({
+        transactionId: txId,
+        amount,
+        type: 'debit',
+        category: 'payout_withdrawal',
+        status: 'pending',
+        description: `Withdrawal payout request submitted (${destination}) - Pending Admin Approval`,
+        createdAt: new Date(),
+      });
+
+      await wallet.save();
+
+      // Sync to Google Sheet for Admin Payouts Queue
+      await googleIntegrationService.syncWithdrawalRequestToSheet({
+        transactionId: txId,
+        partnerId,
+        amount,
+        destination,
+        status: 'PENDING_APPROVAL',
+      });
+
+      logger.info(`[WITHDRAWAL REQUESTED] Partner ${partnerId} requested ₹${amount}. Moved to pending.`);
+
+      return {
+        message: `Withdrawal request for ₹${amount} submitted successfully and is pending admin approval.`,
+        transactionId: txId,
+        requestedAmount: amount,
+        remainingVirtualBalance: wallet.virtualBalance,
+        pendingWithdrawal: wallet.pendingWithdrawal,
+      };
+    } finally {
+      await lockManager.releaseLock(lockKey);
     }
-
-    if (amount < env.MIN_WITHDRAWAL_INR) {
-      throw new BadRequestException(`Minimum withdrawal amount is ₹${env.MIN_WITHDRAWAL_INR.toFixed(2)}`);
-    }
-
-    // Available withdrawable balance = virtualBalance - pendingCashHold
-    const withdrawable = Math.max(0, wallet.virtualBalance - wallet.pendingCashHold);
-    if (amount > withdrawable) {
-      throw new BadRequestException(
-        `Insufficient withdrawable balance. Your withdrawable amount is ₹${withdrawable.toFixed(2)} (Available ₹${wallet.virtualBalance.toFixed(2)} minus Pending Cash Hold ₹${wallet.pendingCashHold.toFixed(2)})`
-      );
-    }
-
-    const destination =
-      wallet.payoutDetails?.type === 'upi'
-        ? `UPI: ${wallet.payoutDetails.upiId}`
-        : wallet.payoutDetails?.bankAccount
-        ? `Bank A/C: ${wallet.payoutDetails.bankAccount.accountNumber} (${wallet.payoutDetails.bankAccount.ifscCode})`
-        : wallet.payoutUpiId || 'Primary Payout Method';
-
-    const txId = this.generateTxId();
-
-    // Deduct from virtual balance, add to pendingWithdrawal
-    wallet.virtualBalance -= amount;
-    wallet.pendingWithdrawal += amount;
-
-    wallet.transactions.push({
-      transactionId: txId,
-      amount,
-      type: 'debit',
-      category: 'payout_withdrawal',
-      status: 'pending',
-      description: `Withdrawal payout request submitted (${destination}) - Pending Admin Approval`,
-      createdAt: new Date(),
-    });
-
-    await wallet.save();
-
-    // Sync to Google Sheet for Admin Payouts Queue
-    await googleIntegrationService.syncWithdrawalRequestToSheet({
-      transactionId: txId,
-      partnerId,
-      amount,
-      destination,
-      status: 'PENDING_APPROVAL',
-    });
-
-    logger.info(`[WITHDRAWAL REQUESTED] Partner ${partnerId} requested ₹${amount}. Moved to pending.`);
-
-    return {
-      message: `Withdrawal request for ₹${amount} submitted successfully and is pending admin approval.`,
-      transactionId: txId,
-      requestedAmount: amount,
-      remainingVirtualBalance: wallet.virtualBalance,
-      pendingWithdrawal: wallet.pendingWithdrawal,
-    };
   }
 
   /**
