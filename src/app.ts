@@ -7,6 +7,7 @@ import rateLimit from 'express-rate-limit';
 import { env } from './config/env';
 import apiRouter from './routes';
 import { correlationMiddleware } from './middlewares/correlation';
+import { sanitizeInputs, preventParameterPollution } from './middlewares/security.middleware';
 import { errorHandler, NotFoundException } from './middlewares/errorHandler';
 
 export function createApp(): Application {
@@ -39,10 +40,12 @@ export function createApp(): Application {
     })
   );
 
-  // 3. Compression & JSON Parsers
+  // 3. Compression, JSON Parsers & Security Sanitizers
   app.use(compression());
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.use(sanitizeInputs);
+  app.use(preventParameterPollution);
 
   // 4. Rate Limiter (Skipped in test environment)
   if (process.env.NODE_ENV !== 'test') {
@@ -57,6 +60,19 @@ export function createApp(): Application {
       },
     });
     app.use(limiter);
+
+    // Dedicated strict rate limiter for Auth & Login endpoints (Anti-brute-force)
+    const authLimiter = rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 60, // 60 requests per 15 minutes per IP
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: {
+        success: false,
+        error: { code: 429, message: 'Too many authentication attempts. Please try again later.' },
+      },
+    });
+    app.use(`${env.API_V1_STR}/auth`, authLimiter);
   }
 
   // 5. Correlation & Header Telemetry

@@ -7,7 +7,7 @@ import { getPartnerModel } from '../models/Partner';
 import { UnauthorizedException, ForbiddenException } from './errorHandler';
 import { PartnerAuthUser } from '../types';
 
-function safeCompare(a: string | undefined, b: string | undefined): boolean {
+export function safeCompare(a: string | undefined, b: string | undefined): boolean {
   if (!a || !b) return false;
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
@@ -34,9 +34,10 @@ export async function requirePartnerAuth(
       throw new UnauthorizedException('Session invalidated. Please log in again.');
     }
 
-    const decoded = jwt.verify(token, env.JWT_SECRET) as any;
+    // Pin algorithm to HS256 to prevent algorithm-confusion attacks
+    const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] }) as any;
 
-    if (!decoded.partnerId) {
+    if (!decoded.partnerId || typeof decoded.partnerId !== 'string') {
       throw new UnauthorizedException('Invalid partner token payload.');
     }
 
@@ -114,7 +115,7 @@ export function requireAdminAuth(req: Request, _res: Response, next: NextFunctio
   if (authHeader && authHeader.startsWith('Bearer ')) {
     try {
       const token = authHeader.split(' ')[1];
-      const decoded: any = jwt.verify(token, env.JWT_SECRET);
+      const decoded: any = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
       if (decoded?.role === 'admin' || decoded?.isAdmin) {
         req.user = decoded;
         return next();
@@ -129,5 +130,29 @@ export function requireAdminAuth(req: Request, _res: Response, next: NextFunctio
   }
 
   throw new ForbiddenException('Admin access required.');
+}
+
+/**
+ * Partner Portal shared secret validation using timing-safe comparison
+ */
+export function requirePartnerPortalSecret(req: Request, _res: Response, next: NextFunction): void {
+  const secretHeader = (req.headers['x-partner-portal-secret'] || req.headers['partner-portal-secret']) as string | undefined;
+  if (secretHeader && safeCompare(secretHeader, env.PARTNER_PORTAL_SECRET)) {
+    return next();
+  }
+
+  throw new ForbiddenException('Valid partner portal credentials required.');
+}
+
+/**
+ * Role-Based Access Control (RBAC) guard
+ */
+export function requireRole(allowedRoles: string[]) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.user || !allowedRoles.includes(req.user.role)) {
+      throw new ForbiddenException(`Access restricted to roles: ${allowedRoles.join(', ')}`);
+    }
+    next();
+  };
 }
 

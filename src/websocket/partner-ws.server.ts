@@ -51,7 +51,7 @@ export function setupPartnerWebSocketServer(server: HttpServer): WebSocketServer
         }
 
         try {
-          const decoded: any = jwt.verify(token, env.JWT_SECRET);
+          const decoded: any = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
           partnerId = decoded.partnerId;
         } catch {
           socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
@@ -111,6 +111,11 @@ export function setupPartnerWebSocketServer(server: HttpServer): WebSocketServer
 
     ws.on('message', async (message: string) => {
       try {
+        if (typeof message === 'string' && message.length > 64 * 1024) {
+          logger.warn(`[WS SECURITY] Oversized payload rejected from partner ${partnerId} (${message.length} bytes)`);
+          return;
+        }
+
         const payload = JSON.parse(message.toString());
         const actionType = (payload.type || payload.action || payload.event || '').toUpperCase();
 

@@ -71,6 +71,19 @@ export class PartnerWalletService {
       });
     }
 
+    if (payoutDetails.payoutType === 'upi') {
+      if (!payoutDetails.upiId || !/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(payoutDetails.upiId)) {
+        throw new BadRequestException('Invalid UPI ID format. Example: user@oksbi');
+      }
+    } else if (payoutDetails.payoutType === 'bank_account') {
+      if (!payoutDetails.bankAccount || !payoutDetails.bankAccount.accountNumber || !payoutDetails.bankAccount.ifscCode) {
+        throw new BadRequestException('accountNumber and ifscCode are required for bank payout');
+      }
+      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(payoutDetails.bankAccount.ifscCode.toUpperCase())) {
+        throw new BadRequestException('Invalid IFSC code format (e.g. SBIN0001234)');
+      }
+    }
+
     wallet.isActivated = true;
     wallet.activationStatus = 'active';
     wallet.payoutDetails = {
