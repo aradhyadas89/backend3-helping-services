@@ -503,6 +503,7 @@ export class PartnerWalletService {
     payoutDetails?: any;
     transactions: any[];
     activationMessage?: string;
+    [key: string]: any;
   }> {
     const PartnerWallet = getPartnerWalletModel();
     let wallet = await PartnerWallet.findOne({ partnerId });
@@ -539,11 +540,92 @@ export class PartnerWalletService {
       totalEarned: wallet.totalEarned,
       payoutDetails: wallet.payoutDetails,
       transactions: wallet.transactions.slice(-50).reverse(),
+      // Backward compatibility fields
+      total_balance: wallet.virtualBalance,
+      withdrawable_balance: withdrawableBalance,
+      pending_withdrawal_balance: wallet.pendingWithdrawal,
+      total_withdrawn: Math.max(0, wallet.totalEarned - wallet.virtualBalance),
+      holding_period_hours: 48,
+      recent_transactions: wallet.transactions.slice(-50).reverse(),
       ...(!wallet.isActivated && {
         activationMessage:
           'Your wallet is not activated yet. Please submit your UPI or Bank Account details to activate your wallet and start withdrawing real earnings.',
       }),
     };
+  }
+
+  /**
+   * 11. Get Paginated Wallet Transactions with Category / Type Filtering
+   */
+  async getTransactionHistory(
+    partnerId: string,
+    page = 1,
+    limit = 20,
+    type?: 'credit' | 'debit',
+    category?: string
+  ): Promise<{
+    transactions: any[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    const PartnerWallet = getPartnerWalletModel();
+    const wallet = await PartnerWallet.findOne({ partnerId });
+
+    if (!wallet) {
+      return { transactions: [], total: 0, page, limit };
+    }
+
+    let list = [...wallet.transactions].reverse();
+
+    if (type) {
+      list = list.filter((t) => t.type === type);
+    }
+    if (category) {
+      list = list.filter((t) => t.category === category);
+    }
+
+    const total = list.length;
+    const startIndex = (page - 1) * limit;
+    const paginated = list.slice(startIndex, startIndex + limit);
+
+    return {
+      transactions: paginated,
+      total,
+      page,
+      limit,
+    };
+  }
+
+  /**
+   * 12. Get Partner Withdrawal Request History
+   */
+  async getWithdrawalRequests(partnerId: string) {
+    const PartnerWallet = getPartnerWalletModel();
+    const wallet = await PartnerWallet.findOne({ partnerId }).lean();
+    if (!wallet) {
+      return [];
+    }
+
+    const withdrawals = (wallet.transactions || [])
+      .filter((t: any) => t.category === 'payout_withdrawal')
+      .map((t: any) => ({
+        request_id: t.transactionId || `WTH-${t._id}`,
+        partner_id: wallet.partnerId,
+        amount: Math.abs(t.amount),
+        payout_method: wallet.payoutUpiId ? 'upi' : 'bank_transfer',
+        upi_id: wallet.payoutUpiId || null,
+        bank_account_number: wallet.payoutBankAccount?.accountNumber || null,
+        ifsc_code: wallet.payoutBankAccount?.ifscCode || null,
+        account_holder_name: wallet.payoutBankAccount?.accountHolderName || null,
+        status: t.status,
+        admin_notes: t.rejectionReason || null,
+        transaction_reference: t.transactionReference || null,
+        created_at: t.timestamp,
+        updated_at: t.timestamp,
+      }));
+
+    return withdrawals.reverse();
   }
 }
 

@@ -22,12 +22,15 @@ apiRouter.use('/partner', partnerRouter);
 
 // 4. Partner Order Dispatch, Acceptance & Dual-Phase Handshakes
 apiRouter.use('/partner/orders', orderRouter);
+apiRouter.use('/orders', orderRouter);
 
 // 5. Shift & Duty Roster Management
 apiRouter.use('/partner/shift', shiftRouter);
 
 // 6. Virtual Wallet, Cash Hold & Ledger Settlement
 apiRouter.use('/partner/wallet', walletRouter);
+apiRouter.use('/wallet/partner/wallet', walletRouter);
+apiRouter.use('/wallet', walletRouter);
 
 // 7. Partner Performance, Rating & Tier Progression
 apiRouter.use('/partner/performance', performanceRouter);

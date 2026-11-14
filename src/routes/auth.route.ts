@@ -73,6 +73,29 @@ router.post(
 );
 
 /**
+ * @route   GET /api/v1/auth/application-status
+ * @desc    Check KYC onboarding review status using email, phone or draft/partner ID
+ */
+router.get(
+  '/application-status',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identifier = (req.query.identifier || req.query.email || req.query.partnerId || req.query.phone) as string;
+      if (!identifier) {
+        return res.status(400).json({
+          success: false,
+          error: { message: 'Please provide email, phone, or partnerId as query parameter.' },
+        });
+      }
+      const result = await partnerAuthService.getApplicationStatus(identifier);
+      return sendSuccess(res, result, result.message);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
  * @route   POST /api/v1/auth/login
  * @desc    Partner login using 6-Digit ID (Pxxxxx) or registered email and Password
  */
@@ -279,6 +302,149 @@ router.patch(
       ).lean();
 
       return sendSuccess(res, updated, 'Partner profile updated successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   POST /api/v1/auth/signup/partner
+ * @desc    Delivery Partner Signup Application (accepts snake_case & camelCase)
+ */
+router.post(
+  '/signup/partner',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const b = req.body;
+      const kycInput = {
+        name: b.name || b.full_name || '',
+        gender: b.gender || 'other',
+        phoneNumber: b.phone || b.phoneNumber || '',
+        address: b.current_address || b.address || b.permanent_address || '',
+        email: b.email || '',
+        aadharNumber: b.aadhaar_number || b.aadharNumber || '',
+        panCardNumber: b.pan_number || b.panCardNumber || '',
+        collegeName: b.college || b.collegeName || '',
+        transportMode: b.delivery_mode === 'walk' || b.delivery_mode === 'walking' ? 'walk' : 'cycle',
+        aadhaarCardImage: b.aadhaar_url || b.aadhaarCardImage || b.aadhaar_file || '',
+        panCardImage: b.pan_url || b.panCardImage || b.pan_file || '',
+        livePhoto: b.selfie_url || b.livePhoto || b.selfie_file || '',
+      };
+
+      const result = await partnerAuthService.submitPartnerKyc(kycInput as any);
+
+      return sendSuccess(
+        res,
+        {
+          id: result.draftId,
+          email: kycInput.email,
+          name: kycInput.name,
+          role: 'partner',
+          partner_profile: {
+            partner_id: null,
+            delivery_mode: kycInput.transportMode === 'walk' ? 'walking' : 'cycle',
+            college: kycInput.collegeName,
+            verification_status: 'pending',
+            application_fee_paid: true,
+            application_fee_amount: 1.0,
+          },
+        },
+        'Delivery partner application submitted successfully with documents. Awaiting Admin review.',
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   POST /api/v1/auth/partner/login
+ * @desc    Partner Login alias using partner_id_or_email or identifier
+ */
+router.post(
+  '/partner/login',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identifier = req.body.partner_id_or_email || req.body.identifier;
+      const password = req.body.password;
+
+      if (!identifier || !password) {
+        return res.status(400).json({
+          success: false,
+          error: { message: 'partner_id_or_email and password are required' },
+        });
+      }
+
+      const result = await partnerAuthService.loginWithIdAndPassword(identifier, password);
+      return sendSuccess(
+        res,
+        {
+          access_token: result.token,
+          token_type: 'bearer',
+          partner: result.partner,
+        },
+        'Delivery partner login successful.'
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   POST /api/v1/auth/resend-otp
+ * @desc    Resend verification or login OTP
+ */
+router.post(
+  '/resend-otp',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const email = req.body.email;
+      const purpose = (req.query.purpose as any) || req.body.purpose || 'verification';
+
+      if (!email) {
+        return res.status(400).json({
+          success: false,
+          error: { message: 'email is required' },
+        });
+      }
+
+      const result = await partnerAuthService.resendOtp(email, purpose);
+      return sendSuccess(
+        res,
+        {
+          email,
+          message: result.message,
+          ...(result.dev_otp && { dev_otp: result.dev_otp }),
+        },
+        'A new OTP code has been sent.'
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   POST /api/v1/auth/verify-otp
+ * @desc    Verify Registration OTP alias
+ */
+router.post(
+  '/verify-otp',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { email, otp } = req.body;
+      if (!email || !otp) {
+        return res.status(400).json({
+          success: false,
+          error: { message: 'email and otp are required' },
+        });
+      }
+
+      const result = await partnerAuthService.verifyRegistrationEmailOtp(email, otp);
+      return sendSuccess(res, result, 'Email verified successfully.');
     } catch (error) {
       next(error);
     }

@@ -1,6 +1,6 @@
 import { Document, Schema, Model } from 'mongoose';
 import { getPartnerDb } from '../config/database';
-import { OrderStatus, PaymentMode, TransportMode } from '../types';
+import { OrderStatus, OrderType, PaymentMode, PrintDocumentDetails, TransportMode } from '../types';
 
 export interface IOrderItem {
   productId: string;
@@ -12,6 +12,7 @@ export interface IOrderItem {
 
 export interface IOrder extends Document {
   orderId: string;
+  orderType?: OrderType;
   userId: string;
   userName: string;
   userEmail: string;
@@ -25,6 +26,7 @@ export interface IOrder extends Document {
   deliveryAddress: string;
 
   items: IOrderItem[];
+  printDocument?: PrintDocumentDetails;
   subtotal: number; // Must be >= ₹30
   deliveryFee: number;
   cancellationPenaltySurcharge: number;
@@ -63,6 +65,10 @@ export interface IOrder extends Document {
   isProductPickedUp?: boolean;
   productPickedUpAt?: Date;
 
+  // Document Pickup Handshake (Print / Xerox Orders)
+  isDocumentPickedUp?: boolean;
+  documentPickedUpAt?: Date;
+
   // Delivery Handshake
   deliveryOtp?: string;
   deliveryOtpExpiresAt?: Date;
@@ -98,6 +104,11 @@ export const OrderSchema = new Schema<IOrder>(
       required: true,
       unique: true,
       index: true,
+    },
+    orderType: {
+      type: String,
+      enum: ['quick_commerce', 'print_service', 'assignment_service', 'bucket_order'],
+      default: 'quick_commerce',
     },
     userId: {
       type: String,
@@ -145,6 +156,9 @@ export const OrderSchema = new Schema<IOrder>(
       type: [OrderItemSchema],
       required: true,
     },
+    printDocument: {
+      type: Schema.Types.Mixed,
+    },
     subtotal: {
       type: Number,
       required: true,
@@ -174,6 +188,7 @@ export const OrderSchema = new Schema<IOrder>(
         'CASH_COLLECTION_IN_PROGRESS',
         'CASH_COLLECTED',
         'PRODUCT_PICKED_UP',
+        'DOCUMENT_PICKED_UP',
         'DELIVERY_IN_PROGRESS',
         'PARTNER_REACHED_DELIVERY',
         'DELIVERED',
@@ -230,6 +245,11 @@ export const OrderSchema = new Schema<IOrder>(
       default: false,
     },
     productPickedUpAt: Date,
+    isDocumentPickedUp: {
+      type: Boolean,
+      default: false,
+    },
+    documentPickedUpAt: Date,
     deliveryOtp: String,
     deliveryOtpExpiresAt: Date,
     deliveryTripEtaSeconds: Number,

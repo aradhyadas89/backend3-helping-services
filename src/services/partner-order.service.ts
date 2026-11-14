@@ -5,6 +5,8 @@ import { travelTimerService } from './travel-timer.service';
 import { partnerWsDispatcher } from '../websocket/partner-ws.dispatcher';
 import { lockManager } from '../config/redis';
 import { calculateHaversineDistance } from '../utils/geo.utils';
+import { crossDatabaseBridge, IEnrichedTripOrder } from './cross-db-bridge.service';
+import { googleMapsService } from './google-maps.service';
 import { logger } from '../config/logger';
 import {
   BadRequestException,
@@ -468,6 +470,360 @@ export class PartnerOrderService {
       grantedSeconds: extensionSeconds,
       newExpiresAt: stage === 'cash' ? order.cashTripExpiresAt! : order.deliveryTripExpiresAt!,
     };
+  }
+
+  /**
+   * 10. Get Enriched Order Details with Cross-Database Core Hydration
+   */
+  async getOrderDetails(partnerId: string, orderId: string): Promise<IEnrichedTripOrder> {
+    const Order = getOrderModel();
+    const order = await Order.findOne({
+      orderId,
+      $or: [{ assignedPartnerId: partnerId }, { status: 'SEARCHING_PARTNER' }],
+    });
+
+    if (!order) {
+      throw new NotFoundException(`Order ${orderId} not found or you are not authorized to view it`);
+    }
+
+    const enriched = await crossDatabaseBridge.getOrderWithCoreDetails(orderId);
+    if (!enriched) {
+      throw new NotFoundException(`Order details for ${orderId} could not be hydrated from Core Database`);
+    }
+
+    return enriched;
+  }
+
+  /**
+   * 11. Get Paginated Order History for Partner
+   */
+  async getOrderHistory(
+    partnerId: string,
+    page = 1,
+    limit = 20,
+    status?: string
+  ): Promise<{
+    orders: IOrder[];
+    total: number;
+    page: number;
+    limit: number;
+    totalEarningsInPeriod: number;
+  }> {
+    const Order = getOrderModel();
+    const query: any = { assignedPartnerId: partnerId };
+
+    if (status) {
+      query.status = status;
+    } else {
+      query.status = { $in: ['DELIVERED', 'CANCELLED_BY_USER', 'CANCELLED_PAYMENT_TIMEOUT', 'CANCELLED_SERVICE_UNAVAILABLE'] };
+    }
+
+    const skip = (page - 1) * limit;
+    const [orders, total] = await Promise.all([
+      Order.find(query).sort({ updatedAt: -1, createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Order.countDocuments(query),
+    ]);
+
+    const totalEarningsInPeriod = orders
+      .filter((o) => o.status === 'DELIVERED')
+      .reduce((sum, o) => sum + (o.deliveryFee || 0), 0);
+
+    return {
+      orders: orders as unknown as IOrder[],
+      total,
+      page,
+      limit,
+      totalEarningsInPeriod,
+    };
+  }
+
+  /**
+   * 12. Find Nearby Eligible Fleet Partners for Order Dispatch
+   */
+  async findNearbyEligiblePartners(
+    coords: { latitude: number; longitude: number },
+    paymentMode: 'ONLINE' | 'OFFLINE' = 'ONLINE',
+    radiusMeters = 2500
+  ): Promise<
+    Array<{
+      partnerId: string;
+      name: string;
+      phone: string;
+      transportMode: string;
+      batteryLevel: number;
+      distanceMeters: number;
+      estimatedPickupEtaSeconds: number;
+      tier: string;
+      isEligible: boolean;
+      ineligibilityReason?: string;
+    }>
+  > {
+    const Partner = getPartnerModel();
+    const activePartners = await Partner.find({
+      isOnline: true,
+      activeOrderId: null,
+      approvalStatus: 'approved',
+      isBlocked: false,
+      isDeleted: false,
+      latitude: { $ne: null },
+      longitude: { $ne: null },
+    }).lean();
+
+    const candidates: any[] = [];
+
+    for (const partner of activePartners) {
+      if (partner.latitude === undefined || partner.longitude === undefined) continue;
+
+      const routeResult = await googleMapsService.calculateDistanceAndDuration(
+        partner.latitude,
+        partner.longitude,
+        coords.latitude,
+        coords.longitude,
+        partner.transportMode
+      );
+
+      if (routeResult.distanceMeters > radiusMeters) {
+        continue; // Outside dispatch radius
+      }
+
+      // Check battery safety threshold
+      if ((partner.batteryLevel || 100) < 15) {
+        continue; // Exclude low battery partners for trip safety
+      }
+
+      let isEligible = true;
+      let ineligibilityReason: string | undefined;
+
+      // Check offline order fairness ratio if cash order
+      if (paymentMode === 'OFFLINE') {
+        const ratio = await partnerWalletService.checkPartnerOfflineRatioEligibility(partner.partnerId);
+        if (!ratio.eligibleForOffline) {
+          isEligible = false;
+          ineligibilityReason = ratio.cashHoldLimitExceeded
+            ? 'Cash hold limit exceeded'
+            : '5:1 Online-to-offline order ratio limit reached';
+        }
+      }
+
+      candidates.push({
+        partnerId: partner.partnerId,
+        name: partner.name,
+        phone: partner.phone,
+        transportMode: partner.transportMode,
+        batteryLevel: partner.batteryLevel || 100,
+        distanceMeters: routeResult.distanceMeters,
+        estimatedPickupEtaSeconds: routeResult.durationSeconds,
+        tier: partner.tier || 'rookie',
+        isEligible,
+        ineligibilityReason,
+      });
+    }
+
+    // Sort eligible partners first, then by shortest ETA
+    return candidates.sort((a, b) => {
+      if (a.isEligible && !b.isEligible) return -1;
+      if (!a.isEligible && b.isEligible) return 1;
+      return a.estimatedPickupEtaSeconds - b.estimatedPickupEtaSeconds;
+    });
+  }
+
+  /**
+   * Confirm physical hardcopy document pickup from customer (for Xerox / Print orders)
+   */
+  async confirmHardcopyDocumentPickup(partnerId: string, orderId: string): Promise<IOrder> {
+    const Order = getOrderModel();
+    const order = await Order.findOne({ orderId, assignedPartnerId: partnerId });
+    if (!order) {
+      throw new NotFoundException(`Order ${orderId} not found or not assigned to partner ${partnerId}`);
+    }
+
+    order.isDocumentPickedUp = true;
+    order.documentPickedUpAt = new Date();
+    order.status = 'DOCUMENT_PICKED_UP';
+    await order.save();
+
+    partnerWsDispatcher.sendToPartner(partnerId, 'SYSTEM_ALERT', {
+      orderId,
+      status: 'DOCUMENT_PICKED_UP',
+      message: 'Physical hardcopy document picked up from customer successfully.',
+    });
+
+    return order;
+  }
+
+  /**
+   * View Customer Print Document Specs & Download Link
+   */
+  async getPrintDocumentDetails(orderId: string, partnerId?: string) {
+    const Order = getOrderModel();
+    const filter: Record<string, any> = { orderId };
+    if (partnerId) {
+      filter.assignedPartnerId = partnerId;
+    }
+    const order = await Order.findOne(filter).lean();
+    if (!order) {
+      throw new NotFoundException(`Order ${orderId} not found`);
+    }
+
+    const doc = order.printDocument || {
+      documentName: `${order.orderId}_document.pdf`,
+      fileUrl: `/static/print_documents/${order.orderId}_doc.pdf`,
+      downloadUrl: `/api/v1/orders/${order.orderId}/download-document`,
+      numPages: 1,
+      numCopies: 1,
+      colorMode: 'black_and_white',
+      paperSize: 'A4',
+      isDoubleSided: false,
+      bindingType: 'none',
+      specialInstructions: 'Standard printing',
+    };
+
+    return {
+      order_id: order.orderId,
+      order_status: order.status,
+      document_name: doc.documentName,
+      file_url: doc.fileUrl,
+      download_url: doc.downloadUrl || `/api/v1/orders/${order.orderId}/download-document`,
+      num_pages: doc.numPages || 1,
+      num_copies: doc.numCopies || 1,
+      color_mode: doc.colorMode || 'black_and_white',
+      paper_size: doc.paperSize || 'A4',
+      is_double_sided: !!doc.isDoubleSided,
+      binding_type: doc.bindingType || 'none',
+      special_instructions: doc.specialInstructions || '',
+    };
+  }
+
+  /**
+   * Update delivery status (e.g. out_for_delivery / DELIVERY_IN_PROGRESS)
+   */
+  async updateDeliveryStatus(partnerId: string, orderId: string, statusInput: string): Promise<IOrder> {
+    const Order = getOrderModel();
+    const order = await Order.findOne({ orderId, assignedPartnerId: partnerId });
+    if (!order) {
+      throw new NotFoundException(`Order ${orderId} assigned to partner ${partnerId} not found`);
+    }
+
+    const normalized = statusInput.toLowerCase();
+    if (normalized === 'out_for_delivery' || normalized === 'delivery_in_progress') {
+      order.status = 'DELIVERY_IN_PROGRESS';
+    } else if (normalized === 'delivered') {
+      order.status = 'DELIVERED';
+      order.deliveredAt = new Date();
+    } else {
+      order.status = statusInput as any;
+    }
+
+    await order.save();
+    return order;
+  }
+
+  /**
+   * Track live location & distance between partner and customer
+   */
+  async getLiveLocationTracking(orderId: string, partnerId?: string) {
+    const Order = getOrderModel();
+    const Partner = getPartnerModel();
+
+    const order = await Order.findOne({ orderId }).lean();
+    if (!order) {
+      throw new NotFoundException(`Order ${orderId} not found`);
+    }
+
+    const assignedPartnerId = partnerId || order.assignedPartnerId;
+    let partnerInfo = null;
+    let distanceBetweenKm = 0;
+    let partnerLocation = null;
+
+    if (assignedPartnerId) {
+      const partner = await Partner.findOne({ partnerId: assignedPartnerId }).lean();
+      if (partner) {
+        partnerInfo = {
+          id: partner._id,
+          partnerId: partner.partnerId,
+          name: partner.name,
+          phone: partner.phone,
+        };
+
+        if (partner.latitude !== undefined && partner.longitude !== undefined) {
+          partnerLocation = {
+            latitude: partner.latitude,
+            longitude: partner.longitude,
+            address: 'In Transit',
+            is_gps_enabled: true,
+          };
+          const meters = calculateHaversineDistance(
+            partner.latitude,
+            partner.longitude,
+            order.latitude,
+            order.longitude
+          );
+          distanceBetweenKm = Math.round((meters / 1000) * 100) / 100;
+        }
+      }
+    }
+
+    return {
+      order_id: order.orderId,
+      status: order.status,
+      partner: partnerInfo,
+      partner_location: partnerLocation,
+      customer_location: {
+        latitude: order.latitude,
+        longitude: order.longitude,
+        address: order.deliveryAddress,
+      },
+      distance_between_km: distanceBetweenKm,
+    };
+  }
+
+  /**
+   * Admin Force-Assign or Reassign partner to order
+   */
+  async assignPartnerToOrder(orderId: string, partnerId: string, force = false): Promise<IOrder> {
+    const Order = getOrderModel();
+    const Partner = getPartnerModel();
+
+    const [order, partner] = await Promise.all([
+      Order.findOne({ orderId }),
+      Partner.findOne({ partnerId, isDeleted: false }),
+    ]);
+
+    if (!order) {
+      throw new NotFoundException(`Order ${orderId} not found`);
+    }
+    if (!partner) {
+      throw new NotFoundException(`Partner ${partnerId} not found`);
+    }
+
+    if (!force && partner.activeOrderId && partner.activeOrderId !== orderId) {
+      throw new ConflictException(`Partner ${partnerId} already has active order ${partner.activeOrderId}`);
+    }
+
+    order.assignedPartnerId = partner.partnerId;
+    order.assignedPartnerName = partner.name;
+    order.assignedPartnerPhone = partner.phone;
+    order.partnerTransportMode = partner.transportMode;
+    order.partnerAcceptedAt = new Date();
+    order.status = order.paymentMode === 'OFFLINE' ? 'CASH_COLLECTION_IN_PROGRESS' : 'PRODUCT_PICKED_UP';
+
+    await order.save();
+
+    partner.activeOrderId = order.orderId;
+    await partner.save();
+
+    // Broadcast assignment to partner via WebSocket
+    partnerWsDispatcher.sendToPartner(partner.partnerId, 'ORDER_ASSIGNED', {
+      orderId: order.orderId,
+      subtotal: order.subtotal,
+      deliveryFee: order.deliveryFee,
+      totalAmount: order.totalAmount,
+      deliveryAddress: order.deliveryAddress,
+      assignedByAdmin: true,
+      assignedAt: new Date().toISOString(),
+    });
+
+    return order;
   }
 }
 

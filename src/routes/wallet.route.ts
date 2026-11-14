@@ -39,6 +39,33 @@ router.get(
 );
 
 /**
+ * @route   GET /api/v1/partner/wallet/transactions
+ * @desc    Paginated transaction history & earnings ledger
+ */
+router.get(
+  '/transactions',
+  requirePartnerAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const { page = '1', limit = '20', type, category } = req.query as any;
+
+      const result = await partnerWalletService.getTransactionHistory(
+        partnerId,
+        parseInt(page, 10),
+        parseInt(limit, 10),
+        type,
+        category
+      );
+
+      return sendSuccess(res, result, 'Wallet transactions retrieved successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
  * @route   POST /api/v1/partner/wallet/activate
  * @desc    First-time wallet activation: submit UPI or Bank Account details (syncs to Google Sheet & Admin Panel)
  */
@@ -69,14 +96,82 @@ router.post(
 router.post(
   '/withdraw',
   requirePartnerAuth,
-  validateBody(requestWithdrawalSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const partnerId = req.user!.partnerId;
-      const { amount } = req.body;
+      const amount = Number(req.body.amount);
+
+      if (isNaN(amount) || amount < 100) {
+        return res.status(400).json({
+          success: false,
+          error: { message: 'Minimum withdrawal amount is ₹100' },
+        });
+      }
+
+      // If payout method provided in request body, ensure wallet is activated or updated with it
+      const PartnerWallet = getPartnerWalletModel();
+      let wallet = await PartnerWallet.findOne({ partnerId });
+      if (!wallet) {
+        wallet = await partnerWalletService.getWallet(partnerId) as any;
+      }
+
+      if (req.body.payout_method === 'upi' && req.body.upi_id) {
+        await PartnerWallet.updateOne(
+          { partnerId },
+          { $set: { isActivated: true, activationStatus: 'active', payoutUpiId: req.body.upi_id } },
+          { upsert: true }
+        );
+      } else if (req.body.payout_method === 'bank_transfer' && req.body.bank_account_number) {
+        await PartnerWallet.updateOne(
+          { partnerId },
+          {
+            $set: {
+              isActivated: true,
+              activationStatus: 'active',
+              payoutBankAccount: {
+                accountNumber: req.body.bank_account_number,
+                ifscCode: req.body.ifsc_code || '',
+                accountHolderName: req.body.account_holder_name || '',
+                bankName: req.body.bank_name || 'Bank',
+              },
+            },
+          },
+          { upsert: true }
+        );
+      }
 
       const result = await partnerWalletService.requestWithdrawal(partnerId, amount);
-      return sendSuccess(res, result, result.message);
+      return sendSuccess(
+        res,
+        {
+          ...result,
+          request_id: result.transactionId,
+          partner_id: partnerId,
+          amount,
+          payout_method: req.body.payout_method || 'upi',
+          upi_id: req.body.upi_id || wallet?.payoutUpiId || null,
+          status: 'pending',
+        },
+        'Withdrawal request submitted successfully. Awaiting Admin manual payout approval.'
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   GET /api/v1/partner/wallet/withdrawals
+ * @desc    Get partner withdrawal request history
+ */
+router.get(
+  '/withdrawals',
+  requirePartnerAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const history = await partnerWalletService.getWithdrawalRequests(partnerId);
+      return sendSuccess(res, history, 'Partner withdrawal requests fetched successfully');
     } catch (error) {
       next(error);
     }

@@ -142,7 +142,12 @@ All endpoints are mounted under `/api/v1`:
 | `POST` | `/api/v1/auth/register/send-otp` | Send email verification OTP for partner registration | None |
 | `POST` | `/api/v1/auth/register/verify-otp` | Verify registration email OTP | None |
 | `POST` | `/api/v1/auth/register/submit-kyc` | Submit full KYC: Aadhaar, PAN, College, Photos to Drive & Sheet | None |
+| `POST` | `/api/v1/auth/signup/partner` | Direct partner signup application (multipart/JSON, snake/camel) | None |
+| `GET` | `/api/v1/auth/application-status` | Track KYC review status using email, phone or draft/partner ID | None |
 | `POST` | `/api/v1/auth/login` | Login with 6-digit Partner ID (`Pxxxxx`) or email + password | None |
+| `POST` | `/api/v1/auth/partner/login` | Partner login alias using `partner_id_or_email` & password | None |
+| `POST` | `/api/v1/auth/resend-otp` | Resend verification or login 6-digit email OTP | None |
+| `POST` | `/api/v1/auth/verify-otp` | Verify OTP code alias | None |
 | `POST` | `/api/v1/auth/forgot-password/request-otp` | Request password reset OTP to email | None |
 | `POST` | `/api/v1/auth/forgot-password/reset` | Reset password using verified OTP | None |
 | `PATCH` | `/api/v1/auth/change-password` | Change password with current password verification | `Bearer` |
@@ -155,36 +160,64 @@ All endpoints are mounted under `/api/v1`:
 
 | Method | Endpoint | Description | Auth |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/admin/partners` | List all partners (with pagination, status filters) | `Admin` |
 | `GET` | `/api/v1/admin/partners/pending` | Fetch pending KYC applicants for review | `Admin` |
-| `POST` | `/api/v1/admin/partners/:partnerId/approve` | Approve partner, generate 6-digit `Pxxxxx` ID & send email | `Admin` |
-| `POST` | `/api/v1/admin/partners/:partnerId/reject` | Reject partner with reason & send notice email | `Admin` |
+| `GET` | `/api/v1/admin/partners/:identifier` | Detailed partner application profile & documents (by ID, email or Mongo `_id`) | `Admin` |
+| `POST` | `/api/v1/admin/partners/:identifier/approve` | Approve partner, generate 6-digit `Pxxxxx` ID & send email | `Admin` |
+| `POST` | `/api/v1/admin/partners/:identifier/reject` | Reject partner with reason & send notice email | `Admin` |
+| `PATCH` | `/api/v1/admin/partners/:identifier/verify` | Unified verify endpoint (`approved` / `rejected`) matching Admin Panel | `Admin` |
+| `PATCH` | `/api/v1/admin/partners/:identifier` | Update partner details (phone, college, address) & sync to Google Sheets | `Admin` |
+| `POST` | `/api/v1/admin/partners/:identifier/suspend` | Suspend / pause partner operations with alert | `Admin` |
+| `POST` | `/api/v1/admin/partners/:identifier/reactivate` | Reactivate suspended partner account | `Admin` |
+| `POST` | `/api/v1/admin/orders/:orderId/assign-partner` | Force-assign / reassign partner to order with WebSocket dispatch | `Admin` |
+| `GET` | `/api/v1/admin/fleet/live-map` | Live fleet telemetry map of online partners & GPS | `Admin` |
+| `POST` | `/api/v1/admin/fleet/broadcast-order` | Broadcast order offer to candidate partners | `Admin` |
+| `GET` | `/api/v1/admin/payouts/pending` | View all pending withdrawal payout requests | `Admin` |
 | `POST` | `/api/v1/admin/payouts/:transactionId/approve` | Approve withdrawal payout and deduct pending escrow | `Admin` |
 | `POST` | `/api/v1/admin/payouts/:transactionId/reject` | Reject withdrawal payout and refund to partner wallet | `Admin` |
+| `GET` | `/api/v1/admin/google-sync-log` | Inspect all synced Google Sheet rows & Drive files | `Admin` |
 
 ### 3.4 Duty, Location & Telemetry (`/api/v1/partner`)
 
 | Method | Endpoint | Description | Auth |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/partner/me` | Fetch partner profile with `partner_profile` compatibility format | `Bearer` |
+| `PUT` | `/api/v1/partner/me` | Update delivery mode, phone, current & permanent address | `Bearer` |
 | `POST` | `/api/v1/partner/app-event` | Log app open/background, offline/online state, battery % | `Bearer` |
-| `GET` | `/api/v1/partner/telemetry` | View telemetry event history | `Bearer` |
+| `GET` | `/api/v1/partner/telemetry-history` | View telemetry event history | `Bearer` |
 | `POST` | `/api/v1/partner/duty/toggle` | Toggle online/offline status with GPS coordinates | `Bearer` |
+| `PATCH` | `/api/v1/partner/toggle-online` | Toggle online/offline availability (?is_online=true or body) | `Bearer` |
 | `POST` | `/api/v1/partner/location` | High-frequency GPS ping update & telemetry stream | `Bearer` |
+| `PUT` | `/api/v1/partner/location` | REST location update alias for partner app | `Bearer` |
 | `PATCH` | `/api/v1/partner/transport-mode` | Switch transport mode (`cycle` vs `walk`) | `Bearer` |
 | `GET` | `/api/v1/partner/duty-status` | Current duty and availability status | `Bearer` |
+| `PUT` | `/api/v1/partner/change-password` | In-app password rotation with previous & new password | `Bearer` |
+| `GET` | `/api/v1/partner/ringing-orders` | Active ringing orders within 1 KM radius | `Bearer` |
 
-### 3.5 Order Operations & Handshakes (`/api/v1/partner/orders`)
+### 3.5 Order Operations & Handshakes (`/api/v1/partner/orders`, `/api/v1/orders`)
 
 | Method | Endpoint | Description | Auth |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/partner/orders/incoming` | Discover pending order offers within 2.5km | `Bearer` |
+| `GET` | `/api/v1/orders/available` | Available orders for delivery partner alias | `Bearer` |
+| `GET` | `/api/v1/partner/orders/nearby` | Find candidate partners for order dispatch | `Bearer` |
+| `GET` | `/api/v1/partner/orders/history` | Paginated past delivery records and earnings | `Bearer` |
+| `GET` | `/api/v1/orders/partner/my-deliveries` | Partner deliveries (active if `is_active=true`, history if `false`) | `Bearer` |
+| `GET` | `/api/v1/partner/orders/:orderId` | Enriched order view hydrated with Core DB customer & hub | `Bearer` |
 | `POST` | `/api/v1/partner/orders/:orderId/accept` | Accept order with atomic distributed mutex lock | `Bearer` |
+| `PATCH` | `/api/v1/orders/:orderId/accept` | PATCH accept order alias | `Bearer` |
 | `POST` | `/api/v1/partner/orders/:orderId/reject` | Reject order offer | `Bearer` |
 | `GET` | `/api/v1/partner/orders/active` | Retrieve ongoing active trip for partner | `Bearer` |
 | `POST` | `/api/v1/partner/orders/:orderId/reached` | Mark arrival for cash collection or delivery | `Bearer` |
 | `POST` | `/api/v1/partner/orders/:orderId/verify-cash-otp` | Verify 6-digit cash collection OTP from user | `Bearer` |
 | `POST` | `/api/v1/partner/orders/:orderId/confirm-pickup` | Confirm product pickup from campus hub | `Bearer` |
+| `PATCH` | `/api/v1/orders/:orderId/pickup-document` | Confirm hardcopy document pickup from customer (Xerox / Print) | `Bearer` |
+| `GET` | `/api/v1/orders/:orderId/document` | View print document specs & download link | `Bearer` |
+| `GET` | `/api/v1/orders/:orderId/download-document` | Download print service document file | `Bearer` |
+| `GET` | `/api/v1/orders/:orderId/live-location` | Live GPS tracking of partner and customer with distance calculation | `Bearer` |
+| `PATCH` | `/api/v1/orders/:orderId/status` | Update delivery status (e.g. `out_for_delivery`, `delivered`) | `Bearer` |
 | `POST` | `/api/v1/partner/orders/:orderId/verify-delivery-otp` | Verify 6-digit delivery OTP & finalize order | `Bearer` |
-| `POST` | `/api/v1/partner/orders/:orderId/mercy-extension` | Request one-time travel timer extension | `Bearer` |
+| `POST` | `/api/v1/partner/orders/:orderId/mercy-extension` | Request one-time travel timer extension (+5 min) | `Bearer` |
 
 ### 3.6 Shift & Duty Roster (`/api/v1/partner/shift`)
 
@@ -196,15 +229,17 @@ All endpoints are mounted under `/api/v1`:
 | `GET` | `/api/v1/partner/shift/current` | View currently active or paused shift | `Bearer` |
 | `GET` | `/api/v1/partner/shift/history` | Paginated shift logs & online hours | `Bearer` |
 
-### 3.7 Virtual Wallet & Cash Settlement (`/api/v1/partner/wallet`)
+### 3.7 Virtual Wallet & Cash Settlement (`/api/v1/partner/wallet`, `/api/v1/wallet`)
 
 | Method | Endpoint | Description | Auth |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/partner/wallet` | Virtual balance, online/offline breakdown, cash hold | `Bearer` |
+| `GET` | `/api/v1/partner/wallet` | Virtual balance, online/offline breakdown, cash hold (camel & snake) | `Bearer` |
+| `GET` | `/api/v1/partner/wallet/transactions` | Paginated transaction ledger with type/category filtering | `Bearer` |
 | `POST` | `/api/v1/partner/wallet/activate` | Activate wallet via UPI ID or Bank Account submission | `Bearer` |
 | `GET` | `/api/v1/partner/wallet/ratio-status` | 5:1 Online-to-Offline order fairness tracker | `Bearer` |
 | `PUT` | `/api/v1/partner/wallet/payout-details` | Update UPI VPA or Bank Account details | `Bearer` |
-| `POST` | `/api/v1/partner/wallet/withdraw` | Request payout withdrawal (Min ₹100) | `Bearer` |
+| `POST` | `/api/v1/partner/wallet/withdraw` | Request payout withdrawal (Min ₹100, on-the-fly UPI/Bank) | `Bearer` |
+| `GET` | `/api/v1/partner/wallet/withdrawals` | Partner withdrawal request history with UTR tracking | `Bearer` |
 | `POST` | `/api/v1/partner/wallet/reconcile-cash` | Reconcile cash deposit at campus kiosk | `Bearer` |
 
 ### 3.8 Performance & Tier Progression (`/api/v1/partner/performance`)
@@ -254,16 +289,26 @@ npm run build
 npm start
 ```
 
-### 4.6 Automated Test Suite Execution
+### 4.6 Infrastructure Verification & Database Seeding
+Verify both interconnected MongoDB Atlas clusters, Redis mutex locks, Google APIs and routing engine:
+```bash
+npm run verify:clusters
+```
+
+Seed initial master customer user and product into Database 1 (Core DB) and active partner, wallet and order into Database 2 (Partner Fleet DB):
+```bash
+npm run seed
+```
+
+### 4.7 Automated Test Suite Execution
 ```bash
 npm test
 ```
-All 7 test suites execute against in-memory MongoDB (`mongodb-memory-server`) with 100% passing results:
+All 9 test suites execute with 100% passing results:
 ```
-Test Suites: 7 passed, 7 total
-Tests:       23 passed, 23 total
+Test Suites: 9 passed, 9 total
+Tests:       35 passed, 35 total
 Snapshots:   0 total
-Time:        15.078 s
 ```
 
 ---

@@ -96,9 +96,23 @@ export async function requirePartnerWithGps(
  * Admin authorization check via JWT role or internal secret
  */
 export function requireAdminAuth(req: Request, _res: Response, next: NextFunction): void {
-  const secretHeader = req.headers['x-admin-sub-backend-secret'];
+  const secretHeader = req.headers['x-admin-sub-backend-secret'] || req.headers['x-admin-secret'];
   if (secretHeader && secretHeader === env.ADMIN_SUB_BACKEND_SECRET) {
     return next();
+  }
+
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    try {
+      const token = authHeader.split(' ')[1];
+      const decoded: any = jwt.verify(token, env.JWT_SECRET);
+      if (decoded?.role === 'admin' || decoded?.isAdmin) {
+        req.user = decoded;
+        return next();
+      }
+    } catch {
+      // Fall through to forbidden
+    }
   }
 
   if (req.user?.role === 'admin') {

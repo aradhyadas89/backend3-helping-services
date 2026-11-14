@@ -10,7 +10,10 @@ export interface WsMessagePayload {
     | 'CASH_CONFIRMED'
     | 'WALLET_CREDITED'
     | 'SOS_ACKNOWLEDGED'
-    | 'SYSTEM_ALERT';
+    | 'SYSTEM_ALERT'
+    | 'NEW_ORDER_RING'
+    | 'ORDER_LIVE_LOCATION';
+  type?: string;
   data: any;
   timestamp: string;
 }
@@ -52,10 +55,12 @@ export class PartnerWsDispatcher {
       return false;
     }
 
-    const payload: WsMessagePayload = {
+    const payload = {
       event,
+      type: event,
       data,
       timestamp: new Date().toISOString(),
+      ...data, // spread data keys for direct top-level access if expected
     };
 
     const message = JSON.stringify(payload);
@@ -68,10 +73,12 @@ export class PartnerWsDispatcher {
   }
 
   broadcastToOnlinePartners(event: WsMessagePayload['event'], data: any): void {
-    const payload: WsMessagePayload = {
+    const payload = {
       event,
+      type: event,
       data,
       timestamp: new Date().toISOString(),
+      ...data, // spread data keys for direct top-level access if expected
     };
     const message = JSON.stringify(payload);
 

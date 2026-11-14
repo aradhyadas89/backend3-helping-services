@@ -6,6 +6,8 @@ import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { partnerWsDispatcher } from './partner-ws.dispatcher';
 import { lockManager } from '../config/redis';
+import { getPartnerModel } from '../models/Partner';
+import { mainBackendClient } from '../services/main-backend-client.service';
 
 export function setupPartnerWebSocketServer(server: HttpServer): WebSocketServer {
   const wss = new WebSocketServer({ noServer: true });
@@ -13,39 +15,51 @@ export function setupPartnerWebSocketServer(server: HttpServer): WebSocketServer
   server.on('upgrade', async (request, socket, head) => {
     try {
       const parsedUrl = url.parse(request.url || '', true);
-      const pathname = parsedUrl.pathname;
+      const pathname = parsedUrl.pathname || '';
 
-      if (pathname !== '/ws/partner') {
+      const isPartnerWs =
+        pathname === '/ws/partner' ||
+        pathname.startsWith('/ws/partner/') ||
+        pathname === '/api/v1/ws/partner' ||
+        pathname.startsWith('/api/v1/ws/partner/') ||
+        pathname.startsWith('/api/v1/ws/orders/');
+
+      if (!isPartnerWs) {
         return; // Let other paths pass through or be handled elsewhere
+      }
+
+      // Extract partnerId from URL path if present (e.g. /ws/partner/P10001 or /api/v1/ws/partner/PRT-123)
+      let partnerIdFromPath: string | undefined;
+      const pathParts = pathname.split('/').filter(Boolean);
+      const partnerIdx = pathParts.indexOf('partner');
+      if (partnerIdx !== -1 && pathParts[partnerIdx + 1]) {
+        partnerIdFromPath = pathParts[partnerIdx + 1];
       }
 
       const token =
         (parsedUrl.query.token as string) ||
         (request.headers['sec-websocket-protocol'] as string);
 
-      if (!token) {
-        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-        socket.destroy();
-        return;
+      let partnerId: string | undefined = partnerIdFromPath;
+
+      if (token) {
+        const isBlacklisted = await lockManager.isTokenBlacklisted(token);
+        if (isBlacklisted) {
+          socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+
+        try {
+          const decoded: any = jwt.verify(token, env.JWT_SECRET);
+          partnerId = decoded.partnerId || partnerId;
+        } catch {
+          socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+          socket.destroy();
+          return;
+        }
       }
 
-      const isBlacklisted = await lockManager.isTokenBlacklisted(token);
-      if (isBlacklisted) {
-        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-        socket.destroy();
-        return;
-      }
-
-      let decoded: any;
-      try {
-        decoded = jwt.verify(token, env.JWT_SECRET);
-      } catch (err) {
-        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-        socket.destroy();
-        return;
-      }
-
-      const partnerId = decoded.partnerId;
       if (!partnerId) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
         socket.destroy();
@@ -68,16 +82,71 @@ export function setupPartnerWebSocketServer(server: HttpServer): WebSocketServer
     ws.send(
       JSON.stringify({
         event: 'SYSTEM_ALERT',
+        type: 'SYSTEM_ALERT',
         data: { message: 'Connected to Helping Services Partner Real-Time Stream', partnerId },
         timestamp: new Date().toISOString(),
       })
     );
 
-    ws.on('message', (message: string) => {
+    ws.on('message', async (message: string) => {
       try {
         const payload = JSON.parse(message.toString());
-        if (payload.action === 'PING') {
-          ws.send(JSON.stringify({ event: 'PONG', timestamp: new Date().toISOString() }));
+        const actionType = (payload.type || payload.action || '').toUpperCase();
+
+        if (actionType === 'PING') {
+          ws.send(
+            JSON.stringify({
+              event: 'PONG',
+              type: 'PONG',
+              timestamp: new Date().toISOString(),
+            })
+          );
+          return;
+        }
+
+        if (actionType === 'LOCATION_UPDATE' && payload.latitude !== undefined && payload.longitude !== undefined) {
+          const Partner = getPartnerModel();
+          await Partner.updateOne(
+            { partnerId },
+            {
+              $set: {
+                latitude: payload.latitude,
+                longitude: payload.longitude,
+                currentLocation: {
+                  type: 'Point',
+                  coordinates: [payload.longitude, payload.latitude],
+                },
+                lastLocationUpdate: new Date(),
+              },
+            }
+          );
+
+          // Stream to Telemetry Sub-Backend (Port 8001)
+          mainBackendClient.streamLocationPing({
+            partnerId,
+            latitude: payload.latitude,
+            longitude: payload.longitude,
+            role: 'partner',
+            speedMps: payload.speedMps,
+            batteryLevel: payload.batteryLevel,
+            isCharging: payload.isCharging,
+          });
+
+          ws.send(
+            JSON.stringify({
+              event: 'ORDER_LIVE_LOCATION',
+              type: 'ORDER_LIVE_LOCATION',
+              sender_role: 'partner',
+              sender_id: partnerId,
+              location: {
+                latitude: payload.latitude,
+                longitude: payload.longitude,
+                address: payload.address || 'Live Location',
+                is_gps_enabled: true,
+                updated_at: new Date().toISOString(),
+              },
+            })
+          );
         }
       } catch {
         // Ignore non-json heartbeats
@@ -85,6 +154,6 @@ export function setupPartnerWebSocketServer(server: HttpServer): WebSocketServer
     });
   });
 
-  logger.info('Partner WebSocket Server initialized on /ws/partner');
+  logger.info('Partner WebSocket Server initialized on /ws/partner & /api/v1/ws/partner');
   return wss;
 }

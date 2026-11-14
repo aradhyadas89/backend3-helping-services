@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
@@ -8,6 +9,7 @@ import { lockManager } from '../config/redis';
 import { logger } from '../config/logger';
 import { emailService } from './email.service';
 import { googleIntegrationService } from './google-integration.service';
+import { partnerWsDispatcher } from '../websocket/partner-ws.dispatcher';
 import {
   BadRequestException,
   NotFoundException,
@@ -21,6 +23,7 @@ interface OtpStoreItem {
   expiresAt: number;
   attempts: number;
   isVerified?: boolean;
+  purpose?: string;
 }
 
 export class PartnerAuthService {
@@ -290,6 +293,54 @@ export class PartnerAuthService {
   }
 
   /**
+   * Check Application & KYC Onboarding Status
+   */
+  async getApplicationStatus(identifier: string): Promise<{
+    found: boolean;
+    name?: string;
+    email?: string;
+    partnerId?: string;
+    kycStatus?: string;
+    approvalStatus?: string;
+    rejectionReason?: string;
+    message: string;
+  }> {
+    const Partner = getPartnerModel();
+    const cleanId = identifier.trim();
+    const partner = await Partner.findOne({
+      $or: [{ email: cleanId.toLowerCase() }, { partnerId: cleanId }, { phone: cleanId }],
+      isDeleted: false,
+    });
+
+    if (!partner) {
+      return {
+        found: false,
+        message: 'No application found with the provided details.',
+      };
+    }
+
+    let message = 'Application status retrieved.';
+    if (partner.approvalStatus === 'pending') {
+      message = 'Your application is currently under review by our operations team.';
+    } else if (partner.approvalStatus === 'approved') {
+      message = `Congratulations! Your account is approved. Your Partner ID is ${partner.partnerId}. Please login using the password sent to your email.`;
+    } else if (partner.approvalStatus === 'rejected') {
+      message = `Your application was not approved. ${partner.rejectionReason ? `Reason: ${partner.rejectionReason}` : ''}`;
+    }
+
+    return {
+      found: true,
+      name: partner.name,
+      email: partner.email,
+      partnerId: partner.partnerId,
+      kycStatus: partner.kycStatus,
+      approvalStatus: partner.approvalStatus,
+      rejectionReason: partner.rejectionReason,
+      message,
+    };
+  }
+
+  /**
    * Step 4: Admin Approves Partner & Dispatches 6-Digit ID and Password
    */
   async adminApprovePartner(
@@ -304,8 +355,16 @@ export class PartnerAuthService {
     const Partner = getPartnerModel();
     const PartnerWallet = getPartnerWalletModel();
 
+    const orConditions: any[] = [
+      { partnerId: identifier },
+      { email: identifier.toLowerCase().trim() },
+    ];
+    if (mongoose.Types.ObjectId.isValid(identifier)) {
+      orConditions.push({ _id: identifier });
+    }
+
     const partner = await Partner.findOne({
-      $or: [{ partnerId: identifier }, { email: identifier.toLowerCase().trim() }],
+      $or: orConditions,
       isDeleted: false,
     });
 
@@ -378,8 +437,16 @@ export class PartnerAuthService {
   async adminRejectPartner(identifier: string, reason: string): Promise<{ message: string; partner: IPartner }> {
     const Partner = getPartnerModel();
 
+    const orConditions: any[] = [
+      { partnerId: identifier },
+      { email: identifier.toLowerCase().trim() },
+    ];
+    if (mongoose.Types.ObjectId.isValid(identifier)) {
+      orConditions.push({ _id: identifier });
+    }
+
     const partner = await Partner.findOne({
-      $or: [{ partnerId: identifier }, { email: identifier.toLowerCase().trim() }],
+      $or: orConditions,
       isDeleted: false,
     });
 
@@ -723,6 +790,157 @@ export class PartnerAuthService {
     return jwt.sign(payload, env.JWT_SECRET, {
       expiresIn: env.JWT_EXPIRES_IN as any,
     });
+  }
+
+  /**
+   * Resend OTP for registration verification or login
+   */
+  async resendOtp(
+    email: string,
+    purpose: 'verification' | 'login' = 'verification'
+  ): Promise<{ message: string; dev_otp?: string }> {
+    const normalizedEmail = email.toLowerCase().trim();
+    const otp = this.generate6DigitOtp();
+    const expiresAt = Date.now() + 10 * 60 * 1000;
+
+    this.inMemOtpStore.set(normalizedEmail, { otp, expiresAt, attempts: 0, purpose });
+
+    if (purpose === 'login') {
+      await emailService.sendForgotPasswordOtp(normalizedEmail, otp);
+    } else {
+      await emailService.sendRegistrationOtp(normalizedEmail, 'Partner', otp);
+    }
+
+    const isTestOrDev = process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development';
+    return {
+      message: 'A new OTP code has been sent.',
+      ...(isTestOrDev && { dev_otp: otp }),
+    };
+  }
+
+  /**
+   * Admin updates partner profile & syncs with Google Sheets
+   */
+  async updatePartnerAdmin(identifier: string, updateData: any): Promise<IPartner> {
+    const Partner = getPartnerModel();
+    const orConditions: any[] = [
+      { partnerId: identifier },
+      { email: identifier.toLowerCase().trim() },
+    ];
+    if (mongoose.Types.ObjectId.isValid(identifier)) {
+      orConditions.push({ _id: identifier });
+    }
+
+    const partner = await Partner.findOne({
+      $or: orConditions,
+      isDeleted: false,
+    });
+
+    if (!partner) {
+      throw new NotFoundException(`Partner ${identifier} not found`);
+    }
+
+    if (updateData.name || updateData.full_name) partner.name = updateData.name || updateData.full_name;
+    if (updateData.phone) partner.phone = updateData.phone;
+    if (updateData.college) partner.collegeName = updateData.college;
+    if (updateData.current_address || updateData.address) partner.address = updateData.current_address || updateData.address;
+    if (updateData.delivery_mode || updateData.transportMode) {
+      const mode = updateData.delivery_mode || updateData.transportMode;
+      partner.transportMode = mode === 'walk' || mode === 'walking' ? 'walk' : 'cycle';
+    }
+    if (updateData.verification_status) {
+      if (updateData.verification_status === 'approved') partner.kycStatus = 'verified';
+      else if (updateData.verification_status === 'rejected') partner.kycStatus = 'rejected';
+      partner.approvalStatus = updateData.verification_status;
+    }
+    if (updateData.rejection_reason) partner.rejectionReason = updateData.rejection_reason;
+
+    await partner.save();
+
+    // Async sync update to Google Sheets
+    googleIntegrationService
+      .syncPartnerKycToSheet({
+        partnerId: partner.partnerId,
+        name: partner.name,
+        gender: partner.gender || 'other',
+        phone: partner.phone,
+        email: partner.email,
+        address: partner.address || 'N/A',
+        collegeName: partner.collegeName || 'N/A',
+        aadharCardPhotoUrl: partner.aadharCardPhotoUrl || 'N/A',
+        panCardPhotoUrl: partner.panCardPhotoUrl || 'N/A',
+        liveCapturePhotoUrl: partner.liveCapturePhotoUrl || 'N/A',
+        kycStatus: partner.kycStatus,
+        approvalStatus: partner.approvalStatus || 'APPROVED',
+      })
+      .catch((err: any) => logger.warn(`Failed to sync partner update to Google Sheets: ${err.message}`));
+
+    return partner;
+  }
+
+  /**
+   * Admin suspend partner
+   */
+  async suspendPartner(identifier: string, reason = 'Administrative suspension'): Promise<IPartner> {
+    const Partner = getPartnerModel();
+    const orConditions: any[] = [
+      { partnerId: identifier },
+      { email: identifier.toLowerCase().trim() },
+    ];
+    if (mongoose.Types.ObjectId.isValid(identifier)) {
+      orConditions.push({ _id: identifier });
+    }
+
+    const partner = await Partner.findOne({
+      $or: orConditions,
+      isDeleted: false,
+    });
+
+    if (!partner) {
+      throw new NotFoundException(`Partner ${identifier} not found`);
+    }
+
+    partner.isOnline = false;
+    partner.approvalStatus = 'rejected';
+    partner.rejectionReason = reason;
+    await partner.save();
+
+    partnerWsDispatcher.sendToPartner(partner.partnerId, 'SYSTEM_ALERT', {
+      message: `Your partner account has been suspended: ${reason}`,
+      isSuspended: true,
+    });
+
+    return partner;
+  }
+
+  /**
+   * Admin reactivate partner
+   */
+  async reactivatePartner(identifier: string): Promise<IPartner> {
+    const Partner = getPartnerModel();
+    const orConditions: any[] = [
+      { partnerId: identifier },
+      { email: identifier.toLowerCase().trim() },
+    ];
+    if (mongoose.Types.ObjectId.isValid(identifier)) {
+      orConditions.push({ _id: identifier });
+    }
+
+    const partner = await Partner.findOne({
+      $or: orConditions,
+      isDeleted: false,
+    });
+
+    if (!partner) {
+      throw new NotFoundException(`Partner ${identifier} not found`);
+    }
+
+    partner.approvalStatus = 'approved';
+    partner.kycStatus = 'verified';
+    partner.rejectionReason = undefined;
+    await partner.save();
+
+    return partner;
   }
 }
 

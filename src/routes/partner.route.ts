@@ -10,6 +10,8 @@ import { requirePartnerAuth } from '../middlewares/auth.middleware';
 import { getPartnerModel } from '../models/Partner';
 import { telemetryService } from '../services/telemetry.service';
 import { mainBackendClient } from '../services/main-backend-client.service';
+import { partnerAuthService } from '../services/partner-auth.service';
+import { partnerOrderService } from '../services/partner-order.service';
 import { sendSuccess } from '../utils/response.utils';
 import { NotFoundException } from '../middlewares/errorHandler';
 
@@ -212,6 +214,63 @@ router.post(
 );
 
 /**
+ * @route   PUT /api/v1/partner/location
+ * @desc    REST alias for location update
+ */
+router.put(
+  '/location',
+  requirePartnerAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const { latitude, longitude, speedMps, batteryLevel, isCharging, deviceOs } = req.body;
+      const Partner = getPartnerModel();
+
+      const partner = await Partner.findOneAndUpdate(
+        { partnerId, isDeleted: false },
+        {
+          $set: {
+            latitude,
+            longitude,
+            currentLocation: {
+              type: 'Point',
+              coordinates: [longitude, latitude],
+            },
+            lastLocationUpdate: new Date(),
+            ...(batteryLevel !== undefined && { batteryLevel }),
+            ...(isCharging !== undefined && { isCharging }),
+            ...(deviceOs && { deviceOs }),
+          },
+        },
+        { new: true }
+      );
+
+      if (!partner) {
+        throw new NotFoundException(`Partner ${partnerId} not found`);
+      }
+
+      return sendSuccess(
+        res,
+        {
+          id: partner._id,
+          is_gps_enabled: true,
+          location: {
+            latitude,
+            longitude,
+            is_gps_enabled: true,
+            address: req.body.address || 'Live Location',
+            updated_at: partner.lastLocationUpdate,
+          },
+        },
+        'Delivery partner GPS location updated successfully'
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
  * @route   PATCH /api/v1/partner/transport-mode
  * @desc    Switch between cycle and walk transport mode
  */
@@ -267,6 +326,205 @@ router.get(
       }
 
       return sendSuccess(res, partner, 'Partner duty status retrieved');
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   GET /api/v1/partner/me
+ * @desc    Get partner profile with partner_profile object for frontend compatibility
+ */
+router.get(
+  '/me',
+  requirePartnerAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const Partner = getPartnerModel();
+      const partner = await Partner.findOne({ partnerId, isDeleted: false }).lean();
+
+      if (!partner) {
+        throw new NotFoundException(`Partner ${partnerId} not found`);
+      }
+
+      const responseData = {
+        ...partner,
+        id: partner._id,
+        role: 'partner',
+        is_gps_enabled: true,
+        partner_profile: {
+          partner_id: partner.partnerId,
+          delivery_mode: partner.transportMode === 'walk' ? 'walking' : 'cycle',
+          college: partner.collegeName,
+          current_address: partner.address,
+          permanent_address: partner.address,
+          is_online: partner.isOnline,
+          verification_status: partner.approvalStatus || (partner.kycStatus === 'verified' ? 'approved' : partner.kycStatus),
+          aadhaar_url: partner.aadharCardPhotoUrl,
+          pan_url: partner.panCardPhotoUrl,
+          selfie_url: partner.liveCapturePhotoUrl,
+        },
+      };
+
+      return sendSuccess(res, responseData, 'Partner profile fetched successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   PUT /api/v1/partner/me
+ * @desc    Update partner profile details
+ */
+router.put(
+  '/me',
+  requirePartnerAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const { delivery_mode, transportMode, phone, current_address, permanent_address, address } = req.body;
+      const Partner = getPartnerModel();
+
+      const updateData: any = {};
+      if (delivery_mode || transportMode) {
+        const mode = delivery_mode || transportMode;
+        updateData.transportMode = mode === 'walk' || mode === 'walking' ? 'walk' : 'cycle';
+      }
+      if (phone) updateData.phone = phone;
+      if (current_address || address) updateData.address = current_address || address;
+
+      const partner = await Partner.findOneAndUpdate(
+        { partnerId, isDeleted: false },
+        { $set: updateData },
+        { new: true }
+      ).lean();
+
+      if (!partner) {
+        throw new NotFoundException(`Partner ${partnerId} not found`);
+      }
+
+      return sendSuccess(
+        res,
+        {
+          id: partner._id,
+          partner_profile: {
+            delivery_mode: partner.transportMode === 'walk' ? 'walking' : 'cycle',
+            phone: partner.phone,
+            current_address: partner.address,
+          },
+        },
+        'Partner profile updated successfully'
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   PATCH /api/v1/partner/toggle-online
+ * @desc    Toggle online / offline availability (?is_online=true or body)
+ */
+router.patch(
+  '/toggle-online',
+  requirePartnerAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      let isOnline: boolean;
+      if (req.query.is_online !== undefined) {
+        isOnline = req.query.is_online === 'true';
+      } else if (req.body.is_online !== undefined) {
+        isOnline = !!req.body.is_online;
+      } else if (req.body.isOnline !== undefined) {
+        isOnline = !!req.body.isOnline;
+      } else {
+        isOnline = true;
+      }
+
+      const Partner = getPartnerModel();
+      const partner = await Partner.findOneAndUpdate(
+        { partnerId, isDeleted: false },
+        { $set: { isOnline, lastLocationUpdate: new Date() } },
+        { new: true }
+      );
+
+      if (!partner) {
+        throw new NotFoundException(`Partner ${partnerId} not found`);
+      }
+
+      return sendSuccess(
+        res,
+        {
+          id: partner._id,
+          partner_profile: {
+            is_online: partner.isOnline,
+          },
+        },
+        `Partner is now ${partner.isOnline ? 'online' : 'offline'}`
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   PUT /api/v1/partner/change-password
+ * @desc    Change password with previous_password & new_password
+ */
+router.put(
+  '/change-password',
+  requirePartnerAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const oldPassword = req.body.previous_password || req.body.oldPassword;
+      const newPassword = req.body.new_password || req.body.newPassword;
+
+      if (!oldPassword || !newPassword) {
+        return res.status(400).json({
+          success: false,
+          error: { message: 'previous_password and new_password are required' },
+        });
+      }
+
+      const result = await partnerAuthService.changePassword(partnerId, oldPassword, newPassword);
+      return sendSuccess(res, { partnerId, message: result.message }, 'Password changed successfully.');
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @route   GET /api/v1/partner/ringing-orders
+ * @desc    Get active ringing orders within 1 KM radius
+ */
+router.get(
+  '/ringing-orders',
+  requirePartnerAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const partnerId = req.user!.partnerId;
+      const offers = await partnerOrderService.getIncomingOffers(partnerId);
+
+      // Map to 1KM ringing orders format
+      const ringingOrders = offers
+        .filter((o) => o.distanceMeters <= 1000)
+        .map((o) => ({
+          order_id: o.orderId,
+          order_type: 'quick_commerce',
+          total_amount: o.totalAmount,
+          delivery_address: o.deliveryAddress,
+          distance_km: Math.round((o.distanceMeters / 1000) * 100) / 100,
+          timestamp: o.createdAt,
+        }));
+
+      return sendSuccess(res, ringingOrders, 'Active ringing orders fetched successfully');
     } catch (error) {
       next(error);
     }
