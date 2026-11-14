@@ -29,4 +29,22 @@ router.get('/', (_req: Request, res: Response) => {
   return sendSuccess(res, healthData, 'Partner Sub-Backend is healthy and operational with 2 interconnected databases');
 });
 
+/**
+ * @route   GET /api/v1/health/ping
+ * @desc    Lightweight uptime probe / ping
+ */
+router.get('/ping', (_req: Request, res: Response) => {
+  return sendSuccess(
+    res,
+    {
+      pong: true,
+      service: env.PROJECT_NAME,
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.floor(process.uptime()),
+    },
+    'pong'
+  );
+});
+
 export default router;

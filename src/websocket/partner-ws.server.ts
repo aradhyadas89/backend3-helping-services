@@ -78,6 +78,17 @@ export function setupPartnerWebSocketServer(server: HttpServer): WebSocketServer
   wss.on('connection', (ws: WebSocket, _request: any, partnerId: string) => {
     partnerWsDispatcher.registerConnection(partnerId, ws);
 
+    // Keepalive Ping/Pong timer (every 30 seconds)
+    const pingInterval = setInterval(() => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.ping();
+      }
+    }, 30000);
+
+    ws.on('close', () => {
+      clearInterval(pingInterval);
+    });
+
     // Send connection handshake welcome
     ws.send(
       JSON.stringify({
@@ -91,14 +102,54 @@ export function setupPartnerWebSocketServer(server: HttpServer): WebSocketServer
     ws.on('message', async (message: string) => {
       try {
         const payload = JSON.parse(message.toString());
-        const actionType = (payload.type || payload.action || '').toUpperCase();
+        const actionType = (payload.type || payload.action || payload.event || '').toUpperCase();
 
-        if (actionType === 'PING') {
+        if (actionType === 'PING' || actionType === 'LIVE_PING' || actionType === 'HEARTBEAT') {
+          const lat = payload.latitude ?? payload.location?.latitude;
+          const lng = payload.longitude ?? payload.location?.longitude;
+          const battery = payload.batteryLevel ?? payload.batteryPercentage ?? payload.battery_level;
+          const charging = payload.isCharging ?? payload.is_charging;
+          const speed = payload.speedMps ?? payload.speed;
+
+          if (lat !== undefined && lng !== undefined) {
+            const Partner = getPartnerModel();
+            await Partner.updateOne(
+              { partnerId },
+              {
+                $set: {
+                  latitude: lat,
+                  longitude: lng,
+                  currentLocation: {
+                    type: 'Point',
+                    coordinates: [lng, lat],
+                  },
+                  lastLocationUpdate: new Date(),
+                  ...(battery !== undefined && { batteryLevel: battery, lastBatteryPercentage: battery }),
+                  ...(charging !== undefined && { isCharging: charging, lastBatteryCharging: charging }),
+                },
+              }
+            );
+
+            // Stream to Telemetry Sub-Backend (Port 8001)
+            mainBackendClient.streamLocationPing({
+              partnerId,
+              latitude: lat,
+              longitude: lng,
+              role: 'partner',
+              speedMps: speed,
+              batteryLevel: battery,
+              isCharging: charging,
+            });
+          }
+
           ws.send(
             JSON.stringify({
-              event: 'PONG',
-              type: 'PONG',
+              event: actionType === 'LIVE_PING' ? 'LIVE_PONG' : 'PONG',
+              type: actionType === 'LIVE_PING' ? 'LIVE_PONG' : 'PONG',
+              partnerId,
+              status: 'acknowledged',
               timestamp: new Date().toISOString(),
+              serverTime: new Date().toISOString(),
             })
           );
           return;

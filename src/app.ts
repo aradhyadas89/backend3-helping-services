@@ -65,7 +65,7 @@ export function createApp(): Application {
     app.use(morgan(':date[iso] :method :url :status :response-time ms - :res[content-length]'));
   }
 
-  // 7. Base Root Route
+  // 7. Base Root Route & Live Ping Probe
   app.get('/', (_req: Request, res: Response) => {
     res.json({
       service: env.PROJECT_NAME,
@@ -73,6 +73,17 @@ export function createApp(): Application {
       role: 'partner-sub-backend',
       status: 'operational',
       docs: `${env.API_V1_STR}/health`,
+    });
+  });
+
+  app.get('/ping', (_req: Request, res: Response) => {
+    res.json({
+      success: true,
+      message: 'pong',
+      service: env.PROJECT_NAME,
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.floor(process.uptime()),
     });
   });
 

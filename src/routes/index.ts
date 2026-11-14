@@ -13,12 +13,21 @@ const apiRouter = Router();
 
 // 1. Health & Probes
 apiRouter.use('/health', healthRouter);
+apiRouter.get('/ping', (_req, res) => {
+  res.json({
+    success: true,
+    message: 'pong',
+    service: 'backend3-helping-services',
+    timestamp: new Date().toISOString(),
+  });
+});
 
 // 2. Partner Authentication & Identity Lifecycle
 apiRouter.use('/auth', authRouter);
 
 // 3. Partner Duty & Live Availability
 apiRouter.use('/partner', partnerRouter);
+apiRouter.use('/users', partnerRouter); // Mobile & Admin client parity
 
 // 4. Partner Order Dispatch, Acceptance & Dual-Phase Handshakes
 apiRouter.use('/partner/orders', orderRouter);

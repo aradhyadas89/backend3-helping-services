@@ -67,6 +67,35 @@ export class TelemetryService {
   }
 
   /**
+   * Record Live GPS & Heartbeat Ping
+   */
+  async recordLivePing(input: {
+    partnerId: string;
+    latitude: number;
+    longitude: number;
+    batteryPercentage?: number;
+    isCharging?: boolean;
+    appState?: 'foreground' | 'background' | 'closed';
+    speedMps?: number;
+    heading?: number;
+    accuracy?: number;
+    deviceOs?: string;
+    activeOrderId?: string | null;
+  }): Promise<IPartnerTelemetry> {
+    return this.recordAppEvent({
+      partnerId: input.partnerId,
+      eventType: 'location_ping',
+      isOnline: true,
+      batteryPercentage: input.batteryPercentage ?? 100,
+      isCharging: input.isCharging ?? false,
+      appState: input.appState || 'foreground',
+      latitude: input.latitude,
+      longitude: input.longitude,
+      deviceOs: input.deviceOs,
+    });
+  }
+
+  /**
    * Query partner app sessions & telemetry history
    */
   async getPartnerTelemetryHistory(partnerId: string, limit = 50): Promise<IPartnerTelemetry[]> {

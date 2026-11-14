@@ -5,13 +5,16 @@ import {
   updateLocationSchema,
   switchTransportModeSchema,
   appOpenEventSchema,
+  livePingSchema,
 } from '../schemas/partner.schema';
 import { requirePartnerAuth } from '../middlewares/auth.middleware';
 import { getPartnerModel } from '../models/Partner';
+import { getOrderModel } from '../models/Order';
 import { telemetryService } from '../services/telemetry.service';
 import { mainBackendClient } from '../services/main-backend-client.service';
 import { partnerAuthService } from '../services/partner-auth.service';
 import { partnerOrderService } from '../services/partner-order.service';
+import { partnerWsDispatcher } from '../websocket/partner-ws.dispatcher';
 import { sendSuccess } from '../utils/response.utils';
 import { NotFoundException } from '../middlewares/errorHandler';
 
@@ -530,5 +533,222 @@ router.get(
     }
   }
 );
+
+/**
+ * Shared Handler: Partner Real-Time Live Ping / Heartbeat
+ * Dispatches real-time GPS coordinates, device telemetry, updates duty state,
+ * synchronizes active delivery location, streams to Port 8001, and returns nearby ringing orders count.
+ */
+async function handlePartnerLivePing(req: Request, res: Response, next: NextFunction) {
+  try {
+    const partnerId = req.user!.partnerId;
+    const b = req.body;
+
+    const latitude = Number(b.latitude);
+    const longitude = Number(b.longitude);
+    if (isNaN(latitude) || isNaN(longitude)) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'latitude and longitude are required numbers' },
+      });
+    }
+
+    const batteryLevel = b.batteryLevel ?? b.batteryPercentage ?? b.battery_level ?? 100;
+    const isCharging = b.isCharging ?? b.is_charging ?? false;
+    const speedMps = b.speedMps ?? b.speed ?? 0;
+    const heading = b.heading ?? b.bearing ?? 0;
+    const accuracy = b.accuracyMeters ?? b.accuracy ?? 5;
+    const appState = b.appState ?? b.app_state ?? 'foreground';
+    const deviceOs = b.deviceOs ?? b.device_os;
+    const requestedOrderId = b.activeOrderId ?? b.active_order_id;
+    const isOnline = b.isOnline ?? b.is_online;
+
+    const Partner = getPartnerModel();
+    const Order = getOrderModel();
+
+    // 1. Fetch Partner
+    const partner = await Partner.findOne({ partnerId, isDeleted: false });
+    if (!partner) {
+      throw new NotFoundException(`Partner ${partnerId} not found`);
+    }
+
+    // 2. Update Partner fields
+    partner.latitude = latitude;
+    partner.longitude = longitude;
+    partner.currentLocation = {
+      type: 'Point',
+      coordinates: [longitude, latitude],
+    };
+    partner.lastLocationUpdate = new Date();
+    partner.batteryLevel = batteryLevel;
+    partner.isCharging = isCharging;
+    partner.lastBatteryPercentage = batteryLevel;
+    partner.lastBatteryCharging = isCharging;
+    partner.appState = appState;
+    if (isOnline !== undefined) {
+      partner.isOnline = isOnline;
+    }
+    if (deviceOs) {
+      partner.deviceOs = deviceOs;
+    }
+
+    // 3. Discover Active Order if any
+    let activeOrder = null;
+    if (requestedOrderId) {
+      activeOrder = await Order.findOne({ orderId: requestedOrderId });
+    }
+    if (!activeOrder) {
+      activeOrder = await Order.findOne({
+        assignedPartnerId: partnerId,
+        status: {
+          $in: [
+            'ASSIGNED',
+            'PAID',
+            'CASH_COLLECTION_IN_PROGRESS',
+            'CASH_COLLECTED',
+            'PRODUCT_PICKED_UP',
+            'DOCUMENT_PICKED_UP',
+            'DELIVERY_IN_PROGRESS',
+            'PARTNER_REACHED_DELIVERY',
+            'out_for_delivery',
+            'picked_up',
+          ],
+        },
+      }).sort({ updatedAt: -1 });
+    }
+
+    if (activeOrder) {
+      partner.activeOrderId = activeOrder.orderId;
+    } else {
+      partner.activeOrderId = null;
+    }
+
+    await partner.save();
+
+    // 4. Log Telemetry Snapshot
+    await telemetryService.recordLivePing({
+      partnerId,
+      latitude,
+      longitude,
+      batteryPercentage: batteryLevel,
+      isCharging,
+      appState,
+      speedMps,
+      heading,
+      accuracy,
+      deviceOs,
+      activeOrderId: partner.activeOrderId,
+    });
+
+    // 5. Stream Location to Telemetry Sub-Backend (Port 8001)
+    mainBackendClient.streamLocationPing({
+      partnerId,
+      latitude,
+      longitude,
+      role: 'partner',
+      speedMps,
+      batteryLevel,
+      isCharging,
+      transportMode: partner.transportMode,
+    });
+
+    // 6. Broadcast Live Location to WebSocket Subscribers if order in progress
+    if (activeOrder) {
+      partnerWsDispatcher.broadcastToOnlinePartners('ORDER_LIVE_LOCATION', {
+        orderId: activeOrder.orderId,
+        order_id: activeOrder.orderId,
+        sender_role: 'partner',
+        sender_id: partnerId,
+        partnerId,
+        location: {
+          latitude,
+          longitude,
+          speedMps,
+          accuracy,
+          heading,
+          is_gps_enabled: true,
+          updated_at: new Date().toISOString(),
+        },
+      });
+    }
+
+    // 7. Calculate 1 KM Ringing Orders count
+    let nearbyRingingOrdersCount = 0;
+    try {
+      const offers = await partnerOrderService.getIncomingOffers(partnerId, { latitude, longitude });
+      nearbyRingingOrdersCount = offers.filter((o) => o.distanceMeters <= 1000).length;
+    } catch {
+      nearbyRingingOrdersCount = 0;
+    }
+
+    const nowIso = new Date().toISOString();
+    return sendSuccess(
+      res,
+      {
+        partner_id: partnerId,
+        partnerId,
+        is_online: partner.isOnline,
+        isOnline: partner.isOnline,
+        battery_level: batteryLevel,
+        batteryLevel,
+        is_charging: isCharging,
+        isCharging,
+        location: {
+          latitude,
+          longitude,
+          accuracy,
+          speed_mps: speedMps,
+          speedMps,
+          heading,
+          is_gps_enabled: true,
+          address: b.address || partner.address || 'Campus Hub',
+          updated_at: nowIso,
+        },
+        active_order_id: partner.activeOrderId,
+        activeOrderId: partner.activeOrderId,
+        active_order: activeOrder
+          ? {
+              order_id: activeOrder.orderId,
+              status: activeOrder.status,
+              delivery_address: activeOrder.deliveryAddress,
+            }
+          : null,
+        nearby_ringing_orders_count: nearbyRingingOrdersCount,
+        nearbyRingingOrdersCount,
+        server_time: nowIso,
+        serverTime: nowIso,
+        acknowledged_at: nowIso,
+        acknowledgedAt: nowIso,
+      },
+      'Live ping acknowledged successfully.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * @route   POST /api/v1/partner/ping
+ * @desc    Dedicated Live Ping / Heartbeat for Delivery Partners
+ */
+router.post('/ping', requirePartnerAuth, handlePartnerLivePing);
+
+/**
+ * @route   POST /api/v1/partner/live-ping
+ * @desc    Live Ping alias for Delivery Partner mobile clients
+ */
+router.post('/live-ping', requirePartnerAuth, handlePartnerLivePing);
+
+/**
+ * @route   POST /api/v1/partner/heartbeat
+ * @desc    Heartbeat alias for background delivery tracking
+ */
+router.post('/heartbeat', requirePartnerAuth, handlePartnerLivePing);
+
+/**
+ * @route   PUT /api/v1/partner/me/location
+ * @desc    Live GPS location update matching Mobile App / Admin specification
+ */
+router.put('/me/location', requirePartnerAuth, handlePartnerLivePing);
 
 export default router;

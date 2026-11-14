@@ -12,7 +12,8 @@ export interface WsMessagePayload {
     | 'SOS_ACKNOWLEDGED'
     | 'SYSTEM_ALERT'
     | 'NEW_ORDER_RING'
-    | 'ORDER_LIVE_LOCATION';
+    | 'ORDER_LIVE_LOCATION'
+    | 'LIVE_PONG';
   type?: string;
   data: any;
   timestamp: string;
