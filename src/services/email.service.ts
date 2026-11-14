@@ -68,6 +68,12 @@ class EmailService {
       this.mockInbox.shift();
     }
 
+    // In automated test runs, avoid sending real emails over network to keep tests fast and prevent spam
+    if (process.env.NODE_ENV === 'test') {
+      logger.debug(`[TEST EMAIL DISPATCH] Mocked send to ${options.to}: "${options.subject}"`);
+      return true;
+    }
+
     if (this.transporter) {
       try {
         await this.transporter.sendMail({
