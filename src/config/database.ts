@@ -34,6 +34,10 @@ function maskMongoUri(uri: string): string {
 }
 
 export async function connectDB(): Promise<void> {
+  if (partnerConnection && partnerConnection.readyState === 1) {
+    return;
+  }
+
   if (isTestEnv) {
     if (mongoose.connection.readyState === 0) {
       await mongoose.connect(env.MONGODB_URL, mongooseOptions);
