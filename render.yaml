@@ -1,0 +1,123 @@
+services:
+  - type: web
+    name: backend3-helping-services
+    runtime: node
+    plan: starter # Change to free if preferred
+    region: singapore # Choose singapore, oregon, frankfurt, or ohio
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /ping
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: 10000
+      - key: PROJECT_NAME
+        value: Helping Services Partner Sub-Backend
+      - key: VERSION
+        value: 1.0.0
+      - key: API_V1_STR
+        value: /api/v1
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+
+      # Security & Authentication
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: OTP_EXPIRES_IN_MINUTES
+        value: "10"
+      - key: PARTNER_PORTAL_SECRET
+        generateValue: true
+      - key: ADMIN_SUB_BACKEND_SECRET
+        generateValue: true
+
+      # CORS Allowed Origins (JSON array or comma-separated)
+      - key: BACKEND_CORS_ORIGINS
+        sync: false
+
+      # Inter-Service Connectivity
+      - key: MAIN_BACKEND_URL
+        sync: false
+      - key: TELEMETRY_SUB_BACKEND_URL
+        sync: false
+
+      # 2 Interconnected MongoDB Databases
+      - key: MONGODB_URL
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: helping_services_partner
+      - key: MONGODB_CORE_URL
+        sync: false
+      - key: MONGODB_CORE_DB_NAME
+        value: helping_sub3_core
+      - key: MONGODB_PARTNER_URL
+        sync: false
+      - key: MONGODB_PARTNER_DB_NAME
+        value: helping_services_partner
+      - key: MONGODB_ANALYTICS_URL
+        sync: false
+      - key: MONGODB_CATALOG_URL
+        sync: false
+      - key: MONGODB_MAX_POOL_SIZE
+        value: "50"
+      - key: MONGODB_MIN_POOL_SIZE
+        value: "10"
+
+      # Upstash Redis
+      - key: REDIS_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+
+      # SMTP Email (Gmail / Nodemailer)
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURE
+        value: "true"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        value: Helping Services <helpingservicesteam@gmail.com>
+
+      # Google Cloud & Mapping APIs
+      - key: GOOGLE_SERVICE_ACCOUNT_EMAIL
+        sync: false
+      - key: GOOGLE_PRIVATE_KEY
+        sync: false
+      - key: GOOGLE_SHEET_ID
+        sync: false
+      - key: GOOGLE_DRIVE_FOLDER_ID
+        sync: false
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: MAPPLS_API_KEY
+        sync: false
+      - key: MAPPLS_CLIENT_SECRET
+        sync: false
+
+      # Fleet Operations & Rules
+      - key: ORDER_ACCEPT_TIMEOUT_SECONDS
+        value: "45"
+      - key: OFFLINE_CASH_HOLD_MAX_INR
+        value: "500.0"
+      - key: MIN_WITHDRAWAL_INR
+        value: "100.0"
+      - key: ONLINE_TO_OFFLINE_RATIO_TARGET
+        value: "5"
+      - key: MERCY_EXTENSION_MINUTES
+        value: "5"
+      - key: SOS_ALERT_NOTIFICATION_EMAIL
+        sync: false
