@@ -26,6 +26,12 @@ services:
       - key: DEBUG
         value: "false"
 
+      # Anti-Sleep Live Ping System
+      - key: LIVE_PING_ENABLED
+        value: "true"
+      - key: LIVE_PING_INTERVAL_MINUTES
+        value: "10"
+
       # Security & Authentication
       - key: JWT_SECRET
         generateValue: true

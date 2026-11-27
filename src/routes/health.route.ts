@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { env } from '../config/env';
 import { getDatabaseHealth } from '../config/database';
 import { partnerWsDispatcher } from '../websocket/partner-ws.dispatcher';
+import { livePingService } from '../services/live-ping.service';
 import { sendSuccess } from '../utils/response.utils';
 
 const router = Router();
@@ -46,6 +47,28 @@ router.get(['/ping', '/live-ping'], (_req: Request, res: Response) => {
     },
     'pong'
   );
+});
+
+/**
+ * @route   GET /api/v1/health/keepalive
+ * @route   GET /api/v1/health/telemetry
+ * @desc    Telemetry and status for Render live keepalive anti-sleep worker
+ */
+router.get(['/keepalive', '/telemetry'], (_req: Request, res: Response) => {
+  return sendSuccess(
+    res,
+    livePingService.getTelemetry(),
+    'Partner live keepalive telemetry retrieved'
+  );
+});
+
+/**
+ * @route   POST /api/v1/health/keepalive/ping
+ * @desc    Manual trigger for instant keepalive self-ping
+ */
+router.post('/keepalive/ping', async (_req: Request, res: Response) => {
+  const result = await livePingService.pingSelf();
+  return sendSuccess(res, result, result.success ? 'Keepalive ping executed' : 'Keepalive ping failed');
 });
 
 export default router;

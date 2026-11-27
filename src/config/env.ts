@@ -87,5 +87,14 @@ export const env = {
   ONLINE_TO_OFFLINE_RATIO_TARGET: parseInt(process.env.ONLINE_TO_OFFLINE_RATIO_TARGET || '5', 10),
   MERCY_EXTENSION_MINUTES: parseInt(process.env.MERCY_EXTENSION_MINUTES || '5', 10),
   SOS_ALERT_NOTIFICATION_EMAIL: process.env.SOS_ALERT_NOTIFICATION_EMAIL || 'helpingservicesteam@gmail.com',
+
+  // Render & Anti-Sleep Live Keepalive
+  IS_RENDER: process.env.RENDER === 'true',
+  RENDER_EXTERNAL_URL: process.env.RENDER_EXTERNAL_URL || '',
+  RENDER_SERVICE_ID: process.env.RENDER_SERVICE_ID || '',
+  RENDER_INSTANCE_ID: process.env.RENDER_INSTANCE_ID || '',
+  LIVE_PING_ENABLED: process.env.LIVE_PING_ENABLED !== 'false',
+  LIVE_PING_INTERVAL_MINUTES: parseInt(process.env.LIVE_PING_INTERVAL_MINUTES || '10', 10),
+  LIVE_PING_URL: process.env.LIVE_PING_URL || '',
 };
 

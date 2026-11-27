@@ -4,6 +4,7 @@ import { env } from './config/env';
 import { logger } from './config/logger';
 import { connectDB, closeDB } from './config/database';
 import { setupPartnerWebSocketServer } from './websocket/partner-ws.server';
+import { livePingService } from './services/live-ping.service';
 
 async function bootstrap() {
   try {
@@ -25,11 +26,15 @@ async function bootstrap() {
       logger.info(`🌐 Environment: ${env.ENVIRONMENT}`);
       logger.info(`🩺 Health check: http://${env.HOST}:${env.PORT}${env.API_V1_STR}/health`);
       logger.info(`=======================================================`);
+
+      // 5. Start Anti-Sleep Keepalive Worker for Render
+      livePingService.startLivePingWorker();
     });
 
-    // 5. Graceful Shutdown
+    // 6. Graceful Shutdown
     const gracefulShutdown = async (signal: string) => {
       logger.info(`Received ${signal}. Shutting down gracefully...`);
+      livePingService.stopLivePingWorker();
 
       wss.close(() => {
         logger.info('Closed all active WebSocket connections');
