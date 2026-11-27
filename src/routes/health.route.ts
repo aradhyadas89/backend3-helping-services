@@ -31,9 +31,10 @@ router.get('/', (_req: Request, res: Response) => {
 
 /**
  * @route   GET /api/v1/health/ping
+ * @route   GET /api/v1/health/live-ping
  * @desc    Lightweight uptime probe / ping
  */
-router.get('/ping', (_req: Request, res: Response) => {
+router.get(['/ping', '/live-ping'], (_req: Request, res: Response) => {
   return sendSuccess(
     res,
     {

@@ -94,7 +94,7 @@ export function createApp(): Application {
     });
   });
 
-  app.get('/ping', (_req: Request, res: Response) => {
+  app.get(['/ping', '/live-ping', '/live'], (_req: Request, res: Response) => {
     res.json({
       success: true,
       message: 'pong',

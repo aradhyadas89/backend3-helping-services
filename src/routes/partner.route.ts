@@ -542,26 +542,7 @@ router.get(
 async function handlePartnerLivePing(req: Request, res: Response, next: NextFunction) {
   try {
     const partnerId = req.user!.partnerId;
-    const b = req.body;
-
-    const latitude = Number(b.latitude);
-    const longitude = Number(b.longitude);
-    if (isNaN(latitude) || isNaN(longitude)) {
-      return res.status(400).json({
-        success: false,
-        error: { message: 'latitude and longitude are required numbers' },
-      });
-    }
-
-    const batteryLevel = b.batteryLevel ?? b.batteryPercentage ?? b.battery_level ?? 100;
-    const isCharging = b.isCharging ?? b.is_charging ?? false;
-    const speedMps = b.speedMps ?? b.speed ?? 0;
-    const heading = b.heading ?? b.bearing ?? 0;
-    const accuracy = b.accuracyMeters ?? b.accuracy ?? 5;
-    const appState = b.appState ?? b.app_state ?? 'foreground';
-    const deviceOs = b.deviceOs ?? b.device_os;
-    const requestedOrderId = b.activeOrderId ?? b.active_order_id;
-    const isOnline = b.isOnline ?? b.is_online;
+    const b = req.body || {};
 
     const Partner = getPartnerModel();
     const Order = getOrderModel();
@@ -572,13 +553,39 @@ async function handlePartnerLivePing(req: Request, res: Response, next: NextFunc
       throw new NotFoundException(`Partner ${partnerId} not found`);
     }
 
+    const rawLat = b.latitude ?? b.lat;
+    const rawLng = b.longitude ?? b.lng ?? b.lon;
+    const hasProvidedCoords = rawLat !== undefined && rawLng !== undefined && !isNaN(Number(rawLat)) && !isNaN(Number(rawLng));
+
+    if (!hasProvidedCoords && (partner.latitude === undefined || partner.longitude === undefined)) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'latitude and longitude are required numbers' },
+      });
+    }
+
+    const latitude = hasProvidedCoords ? Number(rawLat) : Number(partner.latitude);
+    const longitude = hasProvidedCoords ? Number(rawLng) : Number(partner.longitude);
+
+    const batteryLevel = b.batteryLevel ?? b.batteryPercentage ?? b.battery_level ?? partner.batteryLevel ?? 100;
+    const isCharging = b.isCharging ?? b.is_charging ?? partner.isCharging ?? false;
+    const speedMps = b.speedMps ?? b.speed ?? 0;
+    const heading = b.heading ?? b.bearing ?? 0;
+    const accuracy = b.accuracyMeters ?? b.accuracy ?? 5;
+    const appState = b.appState ?? b.app_state ?? 'foreground';
+    const deviceOs = b.deviceOs ?? b.device_os ?? partner.deviceOs;
+    const requestedOrderId = b.activeOrderId ?? b.active_order_id;
+    const isOnline = b.isOnline ?? b.is_online;
+
     // 2. Update Partner fields
-    partner.latitude = latitude;
-    partner.longitude = longitude;
-    partner.currentLocation = {
-      type: 'Point',
-      coordinates: [longitude, latitude],
-    };
+    if (hasProvidedCoords) {
+      partner.latitude = latitude;
+      partner.longitude = longitude;
+      partner.currentLocation = {
+        type: 'Point',
+        coordinates: [longitude, latitude],
+      };
+    }
     partner.lastLocationUpdate = new Date();
     partner.batteryLevel = batteryLevel;
     partner.isCharging = isCharging;
@@ -726,6 +733,89 @@ async function handlePartnerLivePing(req: Request, res: Response, next: NextFunc
     next(error);
   }
 }
+
+/**
+ * @desc Get Live Ping Status for Delivery Partner without requiring body
+ */
+async function handleGetPartnerLivePingStatus(req: Request, res: Response, next: NextFunction) {
+  try {
+    const partnerId = req.user!.partnerId;
+    const Partner = getPartnerModel();
+    const Order = getOrderModel();
+
+    const partner = await Partner.findOne({ partnerId, isDeleted: false });
+    if (!partner) {
+      throw new NotFoundException(`Partner ${partnerId} not found`);
+    }
+
+    let activeOrder = null;
+    if (partner.activeOrderId) {
+      activeOrder = await Order.findOne({ orderId: partner.activeOrderId });
+    }
+
+    let nearbyRingingOrdersCount = 0;
+    if (partner.latitude && partner.longitude) {
+      try {
+        const offers = await partnerOrderService.getIncomingOffers(partnerId, {
+          latitude: partner.latitude,
+          longitude: partner.longitude,
+        });
+        nearbyRingingOrdersCount = offers.filter((o) => o.distanceMeters <= 1000).length;
+      } catch {
+        nearbyRingingOrdersCount = 0;
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    return sendSuccess(
+      res,
+      {
+        partner_id: partnerId,
+        partnerId,
+        is_online: partner.isOnline,
+        isOnline: partner.isOnline,
+        battery_level: partner.batteryLevel,
+        batteryLevel: partner.batteryLevel,
+        is_charging: partner.isCharging,
+        isCharging: partner.isCharging,
+        location: {
+          latitude: partner.latitude,
+          longitude: partner.longitude,
+          address: partner.address || 'Campus Hub',
+          updated_at: partner.lastLocationUpdate ? partner.lastLocationUpdate.toISOString() : nowIso,
+        },
+        active_order_id: partner.activeOrderId,
+        activeOrderId: partner.activeOrderId,
+        active_order: activeOrder
+          ? {
+              order_id: activeOrder.orderId,
+              status: activeOrder.status,
+              delivery_address: activeOrder.deliveryAddress,
+            }
+          : null,
+        nearby_ringing_orders_count: nearbyRingingOrdersCount,
+        nearbyRingingOrdersCount,
+        server_time: nowIso,
+        serverTime: nowIso,
+        acknowledged_at: nowIso,
+        acknowledgedAt: nowIso,
+      },
+      'Partner live ping status retrieved successfully.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * @route   GET /api/v1/partner/ping
+ * @route   GET /api/v1/partner/live-ping
+ * @route   GET /api/v1/partner/heartbeat
+ * @desc    Get Current Live Ping Status & Ringing Orders Count
+ */
+router.get('/ping', requirePartnerAuth, handleGetPartnerLivePingStatus);
+router.get('/live-ping', requirePartnerAuth, handleGetPartnerLivePingStatus);
+router.get('/heartbeat', requirePartnerAuth, handleGetPartnerLivePingStatus);
 
 /**
  * @route   POST /api/v1/partner/ping

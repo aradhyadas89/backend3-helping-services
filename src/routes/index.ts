@@ -13,12 +13,14 @@ const apiRouter = Router();
 
 // 1. Health & Probes
 apiRouter.use('/health', healthRouter);
-apiRouter.get('/ping', (_req, res) => {
+apiRouter.get(['/ping', '/live-ping', '/live'], (_req, res) => {
   res.json({
     success: true,
     message: 'pong',
     service: 'backend3-helping-services',
+    status: 'healthy',
     timestamp: new Date().toISOString(),
+    uptimeSeconds: Math.floor(process.uptime()),
   });
 });
 

@@ -49,7 +49,7 @@ describe('Delivery Partner Live Ping & Health Probes Suite', () => {
     );
   });
 
-  it('1. should respond to top-level and health GET /ping probes', async () => {
+  it('1. should respond to top-level and health GET /ping and /live-ping probes', async () => {
     const resRoot = await request(app).get('/ping');
     expect(resRoot.status).toBe(200);
     expect(resRoot.body.success).toBe(true);
@@ -57,16 +57,34 @@ describe('Delivery Partner Live Ping & Health Probes Suite', () => {
     expect(resRoot.body.status).toBe('healthy');
     expect(resRoot.body.timestamp).toBeDefined();
 
+    const resLivePing = await request(app).get('/live-ping');
+    expect(resLivePing.status).toBe(200);
+    expect(resLivePing.body.success).toBe(true);
+    expect(resLivePing.body.message).toBe('pong');
+
+    const resLive = await request(app).get('/live');
+    expect(resLive.status).toBe(200);
+    expect(resLive.body.success).toBe(true);
+
     const resApi = await request(app).get('/api/v1/ping');
     expect(resApi.status).toBe(200);
     expect(resApi.body.success).toBe(true);
     expect(resApi.body.message).toBe('pong');
+
+    const resApiLivePing = await request(app).get('/api/v1/live-ping');
+    expect(resApiLivePing.status).toBe(200);
+    expect(resApiLivePing.body.success).toBe(true);
 
     const resHealth = await request(app).get('/api/v1/health/ping');
     expect(resHealth.status).toBe(200);
     expect(resHealth.body.success).toBe(true);
     expect(resHealth.body.message).toBe('pong');
     expect(resHealth.body.data.pong).toBe(true);
+
+    const resHealthLivePing = await request(app).get('/api/v1/health/live-ping');
+    expect(resHealthLivePing.status).toBe(200);
+    expect(resHealthLivePing.body.success).toBe(true);
+    expect(resHealthLivePing.body.data.pong).toBe(true);
   });
 
   it('2. should process POST /api/v1/partner/ping and update partner telemetry and coordinates', async () => {
@@ -208,5 +226,37 @@ describe('Delivery Partner Live Ping & Health Probes Suite', () => {
     expect(res.body.data.active_order).not.toBeNull();
     expect(res.body.data.active_order.order_id).toBe(activeOrder.orderId);
     expect(res.body.data.active_order.status).toBe('DELIVERY_IN_PROGRESS');
+  });
+
+  it('6. should retrieve live ping status via GET /api/v1/partner/live-ping', async () => {
+    const res = await request(app)
+      .get('/api/v1/partner/live-ping')
+      .set('Authorization', `Bearer ${partnerToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.partnerId).toBe(testPartnerId);
+    expect(res.body.data.isOnline).toBe(true);
+    expect(res.body.data.location).toBeDefined();
+    expect(res.body.data.serverTime).toBeDefined();
+  });
+
+  it('7. should accept heartbeat live ping without new coordinates using last known location', async () => {
+    const res = await request(app)
+      .post('/api/v1/partner/live-ping')
+      .set('Authorization', `Bearer ${partnerToken}`)
+      .send({
+        batteryLevel: 60,
+        isCharging: true,
+        appState: 'foreground',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.partnerId).toBe(testPartnerId);
+    expect(res.body.data.batteryLevel).toBe(60);
+    expect(res.body.data.isCharging).toBe(true);
+    expect(res.body.data.location.latitude).toBeDefined();
+    expect(res.body.data.location.longitude).toBeDefined();
   });
 });
