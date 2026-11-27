@@ -4,15 +4,27 @@ import path from 'path';
 // Load .env file
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
+const DEFAULT_CORS_ORIGINS = [
+  'http://localhost:3000',
+  'http://localhost:5173',
+  'http://localhost:8000',
+  'http://localhost:8001',
+  'http://localhost:8002',
+  'https://helper-fullstack-backend-selc.onrender.com',
+  'https://backend2-helping-serivce.onrender.com',
+  'https://backend3-helping-services.onrender.com',
+];
+
 function parseCorsOrigins(raw: string | undefined): string[] {
-  if (!raw) return ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:8000', 'http://localhost:8001', 'http://localhost:8002'];
+  if (!raw) return DEFAULT_CORS_ORIGINS;
   try {
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed;
+    if (Array.isArray(parsed)) return Array.from(new Set([...parsed, ...DEFAULT_CORS_ORIGINS]));
   } catch {
-    return raw.split(',').map((origin) => origin.trim()).filter(Boolean);
+    const origins = raw.split(',').map((origin) => origin.trim()).filter(Boolean);
+    return Array.from(new Set([...origins, ...DEFAULT_CORS_ORIGINS]));
   }
-  return ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:8000', 'http://localhost:8001', 'http://localhost:8002'];
+  return DEFAULT_CORS_ORIGINS;
 }
 
 export const env = {
@@ -34,8 +46,11 @@ export const env = {
   ADMIN_SUB_BACKEND_SECRET: process.env.ADMIN_SUB_BACKEND_SECRET || 'helping-services-admin-sub-backend-secret-2026',
 
   // Interconnect Services
-  MAIN_BACKEND_URL: process.env.MAIN_BACKEND_URL || 'http://localhost:8000',
-  TELEMETRY_SUB_BACKEND_URL: process.env.TELEMETRY_SUB_BACKEND_URL || 'http://localhost:8001',
+  MAIN_BACKEND_URL: process.env.MAIN_BACKEND_URL || 'https://helper-fullstack-backend-selc.onrender.com',
+  TELEMETRY_SUB_BACKEND_URL: process.env.TELEMETRY_SUB_BACKEND_URL || 'https://backend2-helping-serivce.onrender.com',
+  BACKEND2_URL: process.env.BACKEND2_URL || 'https://backend2-helping-serivce.onrender.com',
+  BACKEND3_URL: process.env.BACKEND3_URL || 'https://backend3-helping-services.onrender.com',
+  BACKEND4_URL: process.env.BACKEND4_URL || 'https://backend3-helping-services.onrender.com',
 
   // 2 Interconnected Databases Configuration
   MONGODB_URL: process.env.MONGODB_URL || 'mongodb://localhost:27017/helping_services_partner',

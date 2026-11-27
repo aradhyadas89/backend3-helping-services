@@ -119,7 +119,16 @@ Configure these environment variables in your Render Dashboard (**Settings** →
 | `OTP_EXPIRES_IN_MINUTES` | `10` | Delivery handshake OTP TTL |
 | `PARTNER_PORTAL_SECRET` | *(Secret key)* | Inter-service shared secret |
 | `ADMIN_SUB_BACKEND_SECRET`| *(Secret key)* | Admin sub-backend shared secret |
-| `BACKEND_CORS_ORIGINS` | `["https://your-frontend.vercel.app","https://admin.yourdomain.com"]` | JSON array or comma-separated URLs |
+| `BACKEND_CORS_ORIGINS` | `["https://helper-fullstack-backend-selc.onrender.com","https://backend2-helping-serivce.onrender.com","https://backend3-helping-services.onrender.com"]` | JSON array or comma-separated URLs |
+
+### Inter-Service Microservices URLs
+| Variable | Production Value | Description |
+| :--- | :--- | :--- |
+| `MAIN_BACKEND_URL` | `https://helper-fullstack-backend-selc.onrender.com` | Main Core Backend (Port 8000 on Render) |
+| `TELEMETRY_SUB_BACKEND_URL` | `https://backend2-helping-serivce.onrender.com` | Backend 2: Telemetry & Live Tracking |
+| `BACKEND2_URL` | `https://backend2-helping-serivce.onrender.com` | Sub-Backend 2 Alias |
+| `BACKEND3_URL` | `https://backend3-helping-services.onrender.com` | Sub-Backend 3 (Current Partner Fleet Service) |
+| `BACKEND4_URL` | `https://backend3-helping-services.onrender.com` | Sub-Backend 4 Integration Endpoint |
 
 ### Interconnected MongoDB Databases
 | Variable | Value | Description |
