@@ -50,7 +50,7 @@ services:
 
       # Inter-Service Connectivity
       - key: MAIN_BACKEND_URL
-        sync: false
+        value: https://helper-fullstack-backend-selc.onrender.com
       - key: TELEMETRY_SUB_BACKEND_URL
         value: https://backend2-helping-serivce.onrender.com
 
