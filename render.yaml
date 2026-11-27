@@ -52,7 +52,7 @@ services:
       - key: MAIN_BACKEND_URL
         sync: false
       - key: TELEMETRY_SUB_BACKEND_URL
-        sync: false
+        value: https://backend2-helping-serivce.onrender.com
 
       # 2 Interconnected MongoDB Databases
       - key: MONGODB_URL
